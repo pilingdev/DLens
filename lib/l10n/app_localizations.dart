@@ -392,6 +392,12 @@ abstract class AppLocalizations {
   /// **'Sighting shared to the dengue map!'**
   String get sightingSharedToMap;
 
+  /// No description provided for @dailyUploadLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily upload limit reached. Please try again tomorrow.'**
+  String get dailyUploadLimitReached;
+
   /// No description provided for @unableToGetLocation.
   ///
   /// In en, this message translates to:
@@ -779,19 +785,19 @@ abstract class AppLocalizations {
   /// No description provided for @symptomSkinRash.
   ///
   /// In en, this message translates to:
-  /// **'Skin rash'**
+  /// **'Skin rash or bleeding'**
   String get symptomSkinRash;
 
   /// No description provided for @symptomSkinRashSub.
   ///
   /// In en, this message translates to:
-  /// **'Red spots on torso or limbs'**
+  /// **'Red spots, bleeding gums, or nosebleed'**
   String get symptomSkinRashSub;
 
   /// No description provided for @symptomNausea.
   ///
   /// In en, this message translates to:
-  /// **'Nausea'**
+  /// **'Vomiting or nausea'**
   String get symptomNausea;
 
   /// No description provided for @symptomNauseaSub.
@@ -800,29 +806,29 @@ abstract class AppLocalizations {
   /// **'Persistent vomiting or queasiness'**
   String get symptomNauseaSub;
 
-  /// No description provided for @symptomSwollenGlands.
-  ///
-  /// In en, this message translates to:
-  /// **'Swollen glands'**
-  String get symptomSwollenGlands;
-
-  /// No description provided for @symptomSwollenGlandsSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Enlarged lymph nodes in neck'**
-  String get symptomSwollenGlandsSub;
-
   /// No description provided for @symptomFatigue.
   ///
   /// In en, this message translates to:
-  /// **'Fatigue'**
+  /// **'Fatigue or restlessness'**
   String get symptomFatigue;
 
   /// No description provided for @symptomFatigueSub.
   ///
   /// In en, this message translates to:
-  /// **'Extreme weakness or exhaustion'**
+  /// **'Extreme weakness, lethargy, or agitation'**
   String get symptomFatigueSub;
+
+  /// No description provided for @symptomAbdominalPain.
+  ///
+  /// In en, this message translates to:
+  /// **'Abdominal pain'**
+  String get symptomAbdominalPain;
+
+  /// No description provided for @symptomAbdominalPainSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Intense stomach pain or tenderness'**
+  String get symptomAbdominalPainSub;
 
   /// No description provided for @riskAssessment.
   ///
@@ -1181,7 +1187,7 @@ abstract class AppLocalizations {
   /// No description provided for @regularSymptoms.
   ///
   /// In en, this message translates to:
-  /// **'Dengue Symptoms'**
+  /// **'Symptom Assessment'**
   String get regularSymptoms;
 
   /// No description provided for @riskLevelLow.

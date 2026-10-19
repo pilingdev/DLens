@@ -12,6 +12,7 @@ import '../services/connectivity_service.dart';
 import '../services/history_service.dart';
 import '../services/location_service.dart';
 import '../services/sighting_upload_service.dart';
+import '../services/upload_queue_service.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 import 'symptom_questionnaire_screen.dart';
@@ -233,7 +234,7 @@ class _ResultScreenState extends State<ResultScreen> {
       dengueVectors.sort((a, b) => b.confidence.compareTo(a.confidence));
       final species = dengueVectors.first.label
           .toLowerCase(); // 'aegypti' | 'albopictus'
-      await SightingUploadService().upload(
+      final result = await SightingUploadService().upload(
         species: species,
         lat: pos.latitude,
         lng: pos.longitude,
@@ -242,14 +243,23 @@ class _ResultScreenState extends State<ResultScreen> {
       );
 
       if (mounted) {
-        setState(() => _isShared = true);
         final loc = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(loc.sightingSharedToMap),
-            backgroundColor: const Color(0xFF2ECC71),
-          ),
-        );
+        if (result == EnqueueResult.rateLimited) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(loc.dailyUploadLimitReached),
+              backgroundColor: const Color(0xFFE67E22),
+            ),
+          );
+        } else {
+          setState(() => _isShared = true);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(loc.sightingSharedToMap),
+              backgroundColor: const Color(0xFF2ECC71),
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);

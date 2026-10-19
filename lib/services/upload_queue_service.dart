@@ -4,6 +4,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'connectivity_service.dart';
+import '../utils/constants.dart';
+
+/// Outcome of an [UploadQueueService.enqueue] call.
+enum EnqueueResult {
+  /// Item was accepted into the queue.
+  success,
+  /// Item was already in the queue (same key).
+  duplicate,
+  /// The device has reached its daily upload cap.
+  rateLimited,
+}
 
 class UploadQueueService {
   static final UploadQueueService _instance = UploadQueueService._internal();
@@ -12,9 +23,11 @@ class UploadQueueService {
 
   static const String _boxName = 'upload_queue';
   static const String _deadLetterBoxName = 'dead_letter_queue';
+  static const String _rateLimitBoxName = 'upload_rate_limit';
   
   late Box _queueBox;
   late Box _deadLetterBox;
+  late Box _rateLimitBox;
   Timer? _drainTimer;
   StreamSubscription? _connectivitySubscription;
   bool _isDraining = false;
@@ -22,6 +35,7 @@ class UploadQueueService {
   Future<void> init() async {
     _queueBox = await Hive.openBox(_boxName);
     _deadLetterBox = await Hive.openBox(_deadLetterBoxName);
+    _rateLimitBox = await Hive.openBox(_rateLimitBoxName);
 
     // Start background drain timer (every 30 seconds)
     _drainTimer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -60,7 +74,7 @@ class UploadQueueService {
     return '$species-$latRounded-$lngRounded-$timeMinute';
   }
 
-  Future<void> enqueue({
+  Future<EnqueueResult> enqueue({
     required String species,
     required double lat,
     required double lng,
@@ -77,7 +91,13 @@ class UploadQueueService {
     // Deduplication: Check if this item is already in the queue
     if (_queueBox.containsKey(key)) {
       debugPrint('Sighting already in queue (deduplicated): $key');
-      return;
+      return EnqueueResult.duplicate;
+    }
+
+    // Per-device daily rate limit
+    if (_isDailyLimitReached()) {
+      debugPrint('Daily upload limit reached (${AppConstants.maxDailySightingUploads}/day). Rejecting enqueue.');
+      return EnqueueResult.rateLimited;
     }
 
     final item = {
@@ -91,10 +111,48 @@ class UploadQueueService {
     };
 
     await _queueBox.put(key, item);
+    _incrementDailyCount();
     debugPrint('Sighting enqueued successfully: $key');
 
     // Trigger immediate drain
     _drainQueue();
+    return EnqueueResult.success;
+  }
+
+  // ── Per-device daily rate limiting ──────────────────────────────────────
+
+  /// Returns true when the device has already hit its daily upload cap.
+  bool _isDailyLimitReached() {
+    final String today = DateTime.now().toIso8601String().substring(0, 10);
+    final String? storedDate = _rateLimitBox.get('date') as String?;
+
+    // New day → count is effectively 0.
+    if (storedDate != today) return false;
+
+    final int count = (_rateLimitBox.get('count') as int?) ?? 0;
+    return count >= AppConstants.maxDailySightingUploads;
+  }
+
+  /// Bumps today's upload counter by one, resetting if the calendar day changed.
+  void _incrementDailyCount() {
+    final String today = DateTime.now().toIso8601String().substring(0, 10);
+    final String? storedDate = _rateLimitBox.get('date') as String?;
+
+    int count = 0;
+    if (storedDate == today) {
+      count = (_rateLimitBox.get('count') as int?) ?? 0;
+    }
+    _rateLimitBox.put('date', today);
+    _rateLimitBox.put('count', count + 1);
+  }
+
+  /// How many uploads remain for today.
+  int get remainingDailyUploads {
+    final String today = DateTime.now().toIso8601String().substring(0, 10);
+    final String? storedDate = _rateLimitBox.get('date') as String?;
+    if (storedDate != today) return AppConstants.maxDailySightingUploads;
+    final int count = (_rateLimitBox.get('count') as int?) ?? 0;
+    return (AppConstants.maxDailySightingUploads - count).clamp(0, AppConstants.maxDailySightingUploads);
   }
 
   Future<void> _drainQueue() async {

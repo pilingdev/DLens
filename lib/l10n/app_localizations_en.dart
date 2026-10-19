@@ -169,6 +169,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sightingSharedToMap => 'Sighting shared to the dengue map!';
 
   @override
+  String get dailyUploadLimitReached =>
+      'Daily upload limit reached. Please try again tomorrow.';
+
+  @override
   String get unableToGetLocation =>
       'Unable to get your location. Please enable GPS.';
 
@@ -381,28 +385,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get symptomJointPainSub => 'Severe \"bone-breaking\" pain';
 
   @override
-  String get symptomSkinRash => 'Skin rash';
+  String get symptomSkinRash => 'Skin rash or bleeding';
 
   @override
-  String get symptomSkinRashSub => 'Red spots on torso or limbs';
+  String get symptomSkinRashSub => 'Red spots, bleeding gums, or nosebleed';
 
   @override
-  String get symptomNausea => 'Nausea';
+  String get symptomNausea => 'Vomiting or nausea';
 
   @override
   String get symptomNauseaSub => 'Persistent vomiting or queasiness';
 
   @override
-  String get symptomSwollenGlands => 'Swollen glands';
+  String get symptomFatigue => 'Fatigue or restlessness';
 
   @override
-  String get symptomSwollenGlandsSub => 'Enlarged lymph nodes in neck';
+  String get symptomFatigueSub => 'Extreme weakness, lethargy, or agitation';
 
   @override
-  String get symptomFatigue => 'Fatigue';
+  String get symptomAbdominalPain => 'Abdominal pain';
 
   @override
-  String get symptomFatigueSub => 'Extreme weakness or exhaustion';
+  String get symptomAbdominalPainSub => 'Intense stomach pain or tenderness';
 
   @override
   String get riskAssessment => 'Risk Assessment';
@@ -608,7 +612,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Any of these signs means seek emergency medical care immediately. Do not wait.';
 
   @override
-  String get regularSymptoms => 'Dengue Symptoms';
+  String get regularSymptoms => 'Symptom Assessment';
 
   @override
   String get riskLevelLow => 'Low';

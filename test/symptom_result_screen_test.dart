@@ -19,38 +19,57 @@ Widget _buildTestApp(RiskAssessment assessment) {
 }
 
 void main() {
-  testWidgets('renders no-symptoms state with informational card', (tester) async {
+  testWidgets('renders no-symptoms state with informational card and without risk badge', (tester) async {
     final assessment = SymptomAssessor.assess(<Symptom>{});
     await tester.pumpWidget(_buildTestApp(assessment));
     await tester.pumpAndSettle();
 
-    expect(find.text('LOW RISK'), findsOneWidget);
+    // No risk badge shown when there are no symptoms
+    expect(find.text('LOW RISK'), findsNothing);
+    expect(find.text('MODERATE RISK'), findsNothing);
+    expect(find.text('HIGH RISK'), findsNothing);
+    // No-symptoms summary message is shown
     expect(find.textContaining('You reported no symptoms'), findsWidgets);
-    expect(find.text('/ 14'), findsNothing); // Score ring hidden when no symptoms
+    // Score ring hidden when no symptoms
+    expect(find.text('/ 10'), findsNothing);
   });
 
-  testWidgets('renders normal state (moderate/high) with score ring', (tester) async {
-    final assessment = SymptomAssessor.assess({
-      Symptom.highFever,
-      Symptom.severeHeadache,
-      Symptom.skinRash,
-    }); // 3 + 2 + 2 = 7 -> High
+  testWidgets('renders low risk state with badge and score ring when a single symptom is reported', (tester) async {
+    // severeHeadache has weight 2, total=2, which is < 5 → Low
+    final assessment = SymptomAssessor.assess({Symptom.severeHeadache});
     await tester.pumpWidget(_buildTestApp(assessment));
     await tester.pumpAndSettle();
 
-    expect(find.text('HIGH RISK'), findsOneWidget);
-    expect(find.text('7'), findsOneWidget);
-    expect(find.text('/ 14'), findsOneWidget);
+    expect(find.text('LOW RISK'), findsOneWidget);
+    expect(find.text('/ 10'), findsOneWidget);
   });
 
-  testWidgets('renders Emergency state with alert screen and warning message', (tester) async {
+  testWidgets('renders moderate state with score ring', (tester) async {
+    // highFever(3) + retroOrbitalPain(2) = 5 → Moderate
     final assessment = SymptomAssessor.assess({
-      Symptom.persistentVomiting,
+      Symptom.highFever,
+      Symptom.retroOrbitalPain,
     });
     await tester.pumpWidget(_buildTestApp(assessment));
     await tester.pumpAndSettle();
 
-    expect(find.text('EMERGENCY'), findsOneWidget);
-    expect(find.textContaining('Seek emergency medical attention'), findsOneWidget);
+    expect(find.text('MODERATE RISK'), findsOneWidget);
+    expect(find.text('/ 10'), findsOneWidget);
+  });
+
+  testWidgets('renders high risk state with score ring', (tester) async {
+    // highFever(3) + skinRashBleeding(3) + vomitingNausea(3) +
+    // retroOrbitalPain(2) = 11 → High (has fever)
+    final assessment = SymptomAssessor.assess({
+      Symptom.highFever,
+      Symptom.skinRashBleeding,
+      Symptom.vomitingNausea,
+      Symptom.retroOrbitalPain,
+    });
+    await tester.pumpWidget(_buildTestApp(assessment));
+    await tester.pumpAndSettle();
+
+    expect(find.text('HIGH RISK'), findsOneWidget);
+    expect(find.text('/ 10'), findsOneWidget);
   });
 }

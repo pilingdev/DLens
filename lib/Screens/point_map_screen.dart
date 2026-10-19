@@ -9,6 +9,7 @@ import '../models/sighting_model.dart';
 import '../services/location_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sighting_feed_service.dart';
+import 'package:geolocator/geolocator.dart';
 
 class PointMapScreen extends StatefulWidget {
   const PointMapScreen({super.key});
@@ -23,8 +24,11 @@ class _PointMapScreenState extends State<PointMapScreen>
 
   bool _isOffline = false;
   bool _isLocating = true;
+  bool _isManuallyPinned = false;
+  bool _isApproximateAccuracy = false;
   LatLng? _userLocation;
   StreamSubscription? _sightingsSub;
+  StreamSubscription<Position>? _positionSub;
   List<Sighting> _allSightings = [];
   /// Fixed 100 m community radius per documentation.
   static const double _communityRadiusM = 100.0;
@@ -41,6 +45,7 @@ class _PointMapScreenState extends State<PointMapScreen>
 
   @override
   void dispose() {
+    _positionSub?.cancel();
     _sightingsSub?.cancel();
     super.dispose();
   }
@@ -68,8 +73,60 @@ class _PointMapScreenState extends State<PointMapScreen>
       }
     }
 
-    // 2. Get GPS Location
+    // 2. First load cached location instantly so map centers immediately
+    final cached = await LocationService().getLastKnownPosition();
+    if (cached != null && _userLocation == null && mounted) {
+      setState(() {
+        _userLocation = LatLng(cached.latitude, cached.longitude);
+      });
+      _listenToSightings();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _userLocation != null) {
+          try {
+            _mapController.move(_userLocation!, 17.5);
+          } catch (_) {}
+        }
+      });
+    }
+
+    // 3. Check accuracy status
+    final isPrecise = await LocationService().isPreciseAccuracy();
+    if (mounted) {
+      setState(() {
+        _isApproximateAccuracy = !isPrecise;
+      });
+    }
+
+    // 4. Fetch fresh GPS Location
     await _fetchUserLocation();
+
+    // 5. Start live location stream to refine GPS lock as satellites connect
+    _startLocationStream();
+  }
+
+  void _startLocationStream() {
+    _positionSub?.cancel();
+    _positionSub = LocationService().getPositionStream().listen(
+      (Position position) {
+        if (!mounted || _isManuallyPinned) return;
+        final newLocation = LatLng(position.latitude, position.longitude);
+        final prev = _userLocation;
+        final dist = prev != null
+            ? const Distance().as(LengthUnit.Meter, prev, newLocation)
+            : 999.0;
+
+        if (dist > 3) {
+          setState(() {
+            _userLocation = newLocation;
+            _isLocating = false;
+          });
+          _listenToSightings();
+        }
+      },
+      onError: (e) {
+        debugPrint('Location stream update error: $e');
+      },
+    );
   }
 
   Future<void> _fetchUserLocation() async {
@@ -79,7 +136,8 @@ class _PointMapScreenState extends State<PointMapScreen>
     final pos = await LocationService().getCurrentPosition();
     if (pos != null) {
       _userLocation = LatLng(pos.latitude, pos.longitude);
-    } else {
+      _isManuallyPinned = false;
+    } else if (_userLocation == null) {
       _userLocation = _fallbackLocation;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -354,6 +412,13 @@ class _PointMapScreenState extends State<PointMapScreen>
               interactionOptions: const InteractionOptions(
                 flags: InteractiveFlag.all,
               ),
+              onTap: (tapPosition, point) {
+                setState(() {
+                  _userLocation = point;
+                  _isManuallyPinned = true;
+                });
+                _listenToSightings();
+              },
             ),
             children: [
               // OpenStreetMap Basemap (no watermark, no API key required)
@@ -500,6 +565,79 @@ class _PointMapScreenState extends State<PointMapScreen>
                       ),
                     ),
 
+                    // Manual Pin Indicator Banner
+                    if (_isManuallyPinned)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                          border: Border.all(color: Colors.orange.shade300),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.pin_drop, size: 14, color: Colors.orange),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Pinned manually',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            GestureDetector(
+                              onTap: () {
+                                setState(() => _isManuallyPinned = false);
+                                _fetchUserLocation();
+                              },
+                              child: Text(
+                                'Reset to GPS',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF3498DB),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    // Approximate Location Warning
+                    if (_isApproximateAccuracy && !_isManuallyPinned)
+                      Container(
+                        margin: const EdgeInsets.only(top: 8, left: 20, right: 20),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.blue.shade200),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.info_outline, size: 14, color: Colors.blue.shade700),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Approximate location active. Tap map to pinpoint exact spot.',
+                                style: TextStyle(fontSize: 11, color: Colors.blue.shade900),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
 
                     // Stream Error Message Banner
                     if (_streamErrorMessage != null)
@@ -540,6 +678,8 @@ class _PointMapScreenState extends State<PointMapScreen>
                 child: FloatingActionButton(
                   heroTag: 'recenter_map',
                   onPressed: () async {
+                    if (_isLocating) return;
+                    setState(() => _isManuallyPinned = false);
                     await _fetchUserLocation();
                   },
                   backgroundColor: Colors.white,
@@ -549,7 +689,10 @@ class _PointMapScreenState extends State<PointMapScreen>
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.my_location, color: Color(0xFF3498DB)),
+                      : Icon(
+                          _isManuallyPinned ? Icons.gps_not_fixed : Icons.my_location,
+                          color: const Color(0xFF3498DB),
+                        ),
                 ),
               ),
             ),

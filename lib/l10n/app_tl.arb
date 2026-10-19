@@ -63,6 +63,7 @@
 
   "resultSavedToHistory": "Naisave ang resulta sa kasaysayan",
   "sightingSharedToMap": "Nai-share ang pagtingin sa dengue map!",
+  "dailyUploadLimitReached": "Naabot na ang limitasyon ng pag-upload sa isang araw. Subukan muli bukas.",
   "unableToGetLocation": "Hindi matukoy ang iyong lokasyon. Mangyaring i-enable ang GPS.",
   "noInternetConnection": "Walang Koneksyon sa Internet",
   "noInternetDesc": "Mangyaring kumonekta sa internet para ibahagi ang iyong resulta sa dengue map. Maaari mo pa ring i-save ito nang lokal gamit ang \"I-rekord ang Resulta\".",
@@ -137,14 +138,14 @@
   "symptomEyePainSub": "Sakit sa likod ng mga mata",
   "symptomJointPain": "Sakit ng kasukasuan/kalamnan",
   "symptomJointPainSub": "Matinding sakit na parang \"pagdurog ng buto\"",
-  "symptomSkinRash": "Pantal sa balat",
-  "symptomSkinRashSub": "Pulang mga batik sa katawan o mga paa",
-  "symptomNausea": "Pagduduwal",
+  "symptomSkinRash": "Pantal sa balat o pagdurugo",
+  "symptomSkinRashSub": "Pulang mga batik, pagdurugo ng gilagid, o pagdurugo ng ilong",
+  "symptomNausea": "Pagsusuka o pagduduwal",
   "symptomNauseaSub": "Patuloy na pagsusuka o pagduduwal",
-  "symptomSwollenGlands": "Namamagang glandula",
-  "symptomSwollenGlandsSub": "Naka-enlarge na lymph nodes sa leeg",
-  "symptomFatigue": "Pagod",
-  "symptomFatigueSub": "Labis na kahinaan o pagkapagod",
+  "symptomFatigue": "Pagod o pagkabalisa",
+  "symptomFatigueSub": "Labis na kahinaan, pagkahilo, o pagkabalisa",
+  "symptomAbdominalPain": "Sakit ng tiyan",
+  "symptomAbdominalPainSub": "Matinding sakit ng tiyan o pagkamasakit",
 
   "riskAssessment": "Pagsusuri ng Panganib",
   "medicalDisclaimerText": "Ang tool na ito ay para lamang sa edukasyon at maagang kaalaman. Hindi nito pinapalitan ang propesyonal na medikal na diagnosis. Kung hindi ka komportable o lumala ang iyong mga sintomas, makipag-ugnayan sa isang tagapagbigay ng pangangalagang pangkalusugan.",
@@ -213,7 +214,7 @@
 
   "warningSigns": "Mga Babala — Humingi ng Emergency na Pangangalaga",
   "warningSignsExplainer": "Ang alinman sa mga palatandaang ito ay nangangahulugang humanap ng emergency na medikal na pangangalaga kaagad. Huwag antayin.",
-  "regularSymptoms": "Mga Sintomas ng Dengue",
+  "regularSymptoms": "Pagsusuri ng Sintomas",
 
   "riskLevelLow": "Mababa",
   "riskLevelModerate": "Katamtaman",

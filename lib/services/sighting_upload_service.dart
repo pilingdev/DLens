@@ -7,7 +7,10 @@ class SightingUploadService {
   SightingUploadService._internal();
 
   /// Uploads a confirmed dengue vector scan to the persistent queue for syncing to Firestore.
-  Future<void> upload({
+  ///
+  /// Returns [EnqueueResult.rateLimited] when the device has exceeded its
+  /// daily upload cap, so the UI can inform the user.
+  Future<EnqueueResult> upload({
     required String species,
     required double lat,
     required double lng,
@@ -15,7 +18,7 @@ class SightingUploadService {
     required DateTime timestamp,
   }) async {
     try {
-      await UploadQueueService().enqueue(
+      return await UploadQueueService().enqueue(
         species: species,
         lat: lat,
         lng: lng,
@@ -25,6 +28,7 @@ class SightingUploadService {
     } catch (e) {
       debugPrint('Failed to enqueue sighting: $e');
       // We don't throw here to ensure the local app flow continues smoothly
+      return EnqueueResult.success; // degrade gracefully
     }
   }
 }

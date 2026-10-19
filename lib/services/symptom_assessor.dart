@@ -3,20 +3,18 @@
 /// All weights and thresholds are concentrated here so a clinical reviewer
 /// can tune them without touching any UI code.
 ///
-/// Scoring model (four layers, applied in order):
-///   Layer 1 - Red-flag override: any WHO warning sign -> Emergency regardless of score.
-///   Layer 2 - Weighted symptom score: each symptom contributes its weight.
-///   Layer 3 - Fever gate: without high fever the result is capped at Moderate (>=7 pts).
-///   Layer 4 - Mosquito exposure modifier: adds vector bonus only when >=1 symptom present.
+/// Scoring model (three layers, applied in order):
+///   Layer 1 - Weighted symptom score: each symptom contributes its weight.
+///   Layer 2 - Fever gate: without high fever the result is capped at Moderate.
+///   Layer 3 - Mosquito exposure modifier: adds vector bonus only when >=1 symptom present.
 ///
-/// Score bands (symptom score + vector bonus):
-///   0-3  -> Low
-///   4-6  -> Moderate
-///   7+   -> High  (requires fever; otherwise capped at Moderate)
-///   Any warning sign -> Emergency
+/// Raw score bands (symptom score + vector bonus, max raw ~23):
+///   0-4  -> Low
+///   5-9  -> Moderate
+///   10+  -> High  (requires fever; otherwise capped at Moderate)
 library;
 
-enum RiskLevel { low, moderate, high, emergency }
+enum RiskLevel { low, moderate, high }
 
 enum VectorSpecies {
   aegypti(2),
@@ -34,56 +32,53 @@ enum VectorSpecies {
 }
 
 enum Symptom {
-  // WHO warning signs
-  severeAbdominalPain(0, warning: true),
-  persistentVomiting(0, warning: true),
-  mucosalBleeding(0, warning: true),
-  lethargyOrRestlessness(0, warning: true),
   // Core dengue symptoms
   highFever(3),
+  severeHeadache(2),
   retroOrbitalPain(2),
   severeJointMusclePain(2),
-  severeHeadache(2),
-  skinRash(2),
-  // Nonspecific
-  nausea(1),
-  fatigue(1),
-  swollenGlands(1);
+  // Merged symptoms (absorb former WHO warning signs → higher weight)
+  skinRashBleeding(3),        // skin rash + mucosal bleeding
+  vomitingNausea(3),          // nausea + persistent vomiting
+  fatigueLethargic(3),        // fatigue + lethargy/restlessness
+  abdominalPain(3);           // severe abdominal pain
 
   final int weight;
-  final bool warning;
-  const Symptom(this.weight, {this.warning = false});
+  const Symptom(this.weight);
 }
 
 class RiskAssessment {
   final RiskLevel level;
   final int symptomScore;
   final int vectorBonus;
-  final bool hasWarningSign;
   final bool noSymptoms;
   final List<Symptom> topContributors;
+
+  /// Maximum possible raw score (all 8 symptoms + aegypti bonus).
+  static const int maxRaw = 23; // 3+2+2+2+3+3+3+3 + 2
 
   const RiskAssessment({
     required this.level,
     required this.symptomScore,
     required this.vectorBonus,
-    required this.hasWarningSign,
     required this.noSymptoms,
     required this.topContributors,
   });
 
   int get total => symptomScore + vectorBonus;
+
+  /// Normalized score on a 0–10 scale for display.
+  double get normalized => (total / maxRaw * 10).clamp(0.0, 10.0);
 }
 
 class SymptomAssessor {
-  static const int moderateThreshold = 4;
-  static const int highThreshold = 7;
+  static const int moderateThreshold = 5;
+  static const int highThreshold = 10;
 
   static RiskAssessment assess(
     Set<Symptom> selected, {
     VectorSpecies? vector,
   }) {
-    final hasWarning = selected.any((s) => s.warning);
     final symptomScore = selected.fold<int>(0, (sum, s) => sum + s.weight);
     final hasFever = selected.contains(Symptom.highFever);
     final vectorBonus =
@@ -91,9 +86,7 @@ class SymptomAssessor {
     final total = symptomScore + vectorBonus;
 
     RiskLevel level;
-    if (hasWarning) {
-      level = RiskLevel.emergency;
-    } else if (total >= highThreshold) {
+    if (total >= highThreshold) {
       level = hasFever ? RiskLevel.high : RiskLevel.moderate;
     } else if (total >= moderateThreshold) {
       level = RiskLevel.moderate;
@@ -101,16 +94,13 @@ class SymptomAssessor {
       level = RiskLevel.low;
     }
 
-    final contributors = selected
-        .where((s) => !s.warning)
-        .toList()
+    final contributors = selected.toList()
       ..sort((a, b) => b.weight.compareTo(a.weight));
 
     return RiskAssessment(
       level: level,
       symptomScore: symptomScore,
       vectorBonus: vectorBonus,
-      hasWarningSign: hasWarning,
       noSymptoms: selected.isEmpty,
       topContributors: contributors.take(2).toList(),
     );

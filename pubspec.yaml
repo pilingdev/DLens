@@ -89,7 +89,7 @@ flutter:
     - Model/labels_classifier.txt
     - Model/newyolo1.tflite
     - Model/newyolo.tflite
-    - Model/best.tflite
+    - Model/USEDMODEL/best.tflite
     - assets/images/
 
   # An image asset can refer to one or more resolution-specific "variants", see

@@ -171,6 +171,10 @@ class AppLocalizationsTl extends AppLocalizations {
   String get sightingSharedToMap => 'Nai-share ang pagtingin sa dengue map!';
 
   @override
+  String get dailyUploadLimitReached =>
+      'Naabot na ang limitasyon ng pag-upload sa isang araw. Subukan muli bukas.';
+
+  @override
   String get unableToGetLocation =>
       'Hindi matukoy ang iyong lokasyon. Mangyaring i-enable ang GPS.';
 
@@ -386,28 +390,30 @@ class AppLocalizationsTl extends AppLocalizations {
       'Matinding sakit na parang \"pagdurog ng buto\"';
 
   @override
-  String get symptomSkinRash => 'Pantal sa balat';
+  String get symptomSkinRash => 'Pantal sa balat o pagdurugo';
 
   @override
-  String get symptomSkinRashSub => 'Pulang mga batik sa katawan o mga paa';
+  String get symptomSkinRashSub =>
+      'Pulang mga batik, pagdurugo ng gilagid, o pagdurugo ng ilong';
 
   @override
-  String get symptomNausea => 'Pagduduwal';
+  String get symptomNausea => 'Pagsusuka o pagduduwal';
 
   @override
   String get symptomNauseaSub => 'Patuloy na pagsusuka o pagduduwal';
 
   @override
-  String get symptomSwollenGlands => 'Namamagang glandula';
+  String get symptomFatigue => 'Pagod o pagkabalisa';
 
   @override
-  String get symptomSwollenGlandsSub => 'Naka-enlarge na lymph nodes sa leeg';
+  String get symptomFatigueSub => 'Labis na kahinaan, pagkahilo, o pagkabalisa';
 
   @override
-  String get symptomFatigue => 'Pagod';
+  String get symptomAbdominalPain => 'Sakit ng tiyan';
 
   @override
-  String get symptomFatigueSub => 'Labis na kahinaan o pagkapagod';
+  String get symptomAbdominalPainSub =>
+      'Matinding sakit ng tiyan o pagkamasakit';
 
   @override
   String get riskAssessment => 'Pagsusuri ng Panganib';
@@ -617,7 +623,7 @@ class AppLocalizationsTl extends AppLocalizations {
       'Ang alinman sa mga palatandaang ito ay nangangahulugang humanap ng emergency na medikal na pangangalaga kaagad. Huwag antayin.';
 
   @override
-  String get regularSymptoms => 'Mga Sintomas ng Dengue';
+  String get regularSymptoms => 'Pagsusuri ng Sintomas';
 
   @override
   String get riskLevelLow => 'Mababa';

@@ -425,7 +425,7 @@ class TfliteService {
         numLabelClasses > 0 && numChannels == 5 + numLabelClasses;
     final int classOffset = hasObjectness ? 5 : 4;
     final int yoloClasses = numChannels - classOffset;
-    const double confidenceThreshold = 0.45;
+    const double confidenceThreshold = 0.55;
 
     // ── Raw output diagnostic (first 5 anchors) ────────────────────────
     // Remove or comment this block after confirming scores look correct.

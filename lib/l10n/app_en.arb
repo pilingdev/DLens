@@ -63,6 +63,7 @@
 
   "resultSavedToHistory": "Result saved to history",
   "sightingSharedToMap": "Sighting shared to the dengue map!",
+  "dailyUploadLimitReached": "Daily upload limit reached. Please try again tomorrow.",
   "unableToGetLocation": "Unable to get your location. Please enable GPS.",
   "noInternetConnection": "No Internet Connection",
   "noInternetDesc": "Please connect to the internet to share your result to the dengue map. You can still save it locally using \"Record Result\".",
@@ -137,14 +138,14 @@
   "symptomEyePainSub": "Pain behind the eyes",
   "symptomJointPain": "Joint/muscle pain",
   "symptomJointPainSub": "Severe \"bone-breaking\" pain",
-  "symptomSkinRash": "Skin rash",
-  "symptomSkinRashSub": "Red spots on torso or limbs",
-  "symptomNausea": "Nausea",
+  "symptomSkinRash": "Skin rash or bleeding",
+  "symptomSkinRashSub": "Red spots, bleeding gums, or nosebleed",
+  "symptomNausea": "Vomiting or nausea",
   "symptomNauseaSub": "Persistent vomiting or queasiness",
-  "symptomSwollenGlands": "Swollen glands",
-  "symptomSwollenGlandsSub": "Enlarged lymph nodes in neck",
-  "symptomFatigue": "Fatigue",
-  "symptomFatigueSub": "Extreme weakness or exhaustion",
+  "symptomFatigue": "Fatigue or restlessness",
+  "symptomFatigueSub": "Extreme weakness, lethargy, or agitation",
+  "symptomAbdominalPain": "Abdominal pain",
+  "symptomAbdominalPainSub": "Intense stomach pain or tenderness",
 
   "riskAssessment": "Risk Assessment",
   "medicalDisclaimerText": "This tool is for education and early awareness only. It does not replace professional medical diagnosis. If you feel unwell or your symptoms worsen, contact a healthcare provider.",
@@ -213,7 +214,7 @@
 
   "warningSigns": "Warning Signs — Seek Emergency Care",
   "warningSignsExplainer": "Any of these signs means seek emergency medical care immediately. Do not wait.",
-  "regularSymptoms": "Dengue Symptoms",
+  "regularSymptoms": "Symptom Assessment",
 
   "riskLevelLow": "Low",
   "riskLevelModerate": "Moderate",

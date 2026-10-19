@@ -4,10 +4,9 @@ import '../services/symptom_assessor.dart';
 
 /// Displays the weighted risk assessment result from [SymptomAssessor].
 ///
-/// Three render states:
+/// Two render states:
 ///   1. No symptoms -- calm informational card.
 ///   2. Normal result -- Low / Moderate / High with care tips.
-///   3. Emergency -- red full-screen alert with seek care now messaging.
 class SymptomResultScreen extends StatelessWidget {
   final RiskAssessment assessment;
 
@@ -24,7 +23,6 @@ class SymptomResultScreen extends StatelessWidget {
   static const Color _green = Color(0xFF2ECC71);
   static const Color _orange = Color(0xFFF39C12);
   static const Color _deepOrange = Color(0xFFE67E22);
-  static const Color _red = Color(0xFFE74C3C);
 
   Color get _levelColor {
     switch (assessment.level) {
@@ -34,8 +32,6 @@ class SymptomResultScreen extends StatelessWidget {
         return _orange;
       case RiskLevel.high:
         return _deepOrange;
-      case RiskLevel.emergency:
-        return _red;
     }
   }
 
@@ -47,8 +43,6 @@ class SymptomResultScreen extends StatelessWidget {
         return loc.riskLevelModerate;
       case RiskLevel.high:
         return loc.riskLevelHigh;
-      case RiskLevel.emergency:
-        return loc.riskLevelEmergency;
     }
   }
 
@@ -61,8 +55,6 @@ class SymptomResultScreen extends StatelessWidget {
         return loc.riskSummaryModerate;
       case RiskLevel.high:
         return loc.riskSummaryHigh;
-      case RiskLevel.emergency:
-        return loc.riskSummaryEmergency;
     }
   }
 
@@ -117,21 +109,12 @@ class SymptomResultScreen extends StatelessWidget {
             'icon': Icons.dangerous_outlined,
           },
         ];
-      case RiskLevel.emergency:
-        return [
-          {
-            'title': 'Emergency Care',
-            'subtitle': 'Go to the nearest ER immediately',
-            'icon': Icons.local_hospital_outlined,
-          },
-        ];
     }
   }
 
   // ── Why this result contributor line ────────────────────────────────────
 
   String _contributorLine(AppLocalizations loc) {
-    if (assessment.hasWarningSign) return loc.whyResultWarningSigns;
     if (assessment.noSymptoms) return '';
     if (assessment.topContributors.isEmpty) return '';
 
@@ -145,16 +128,14 @@ class SymptomResultScreen extends StatelessWidget {
           return loc.symptomJointPain;
         case Symptom.severeHeadache:
           return loc.symptomSevereHeadache;
-        case Symptom.skinRash:
+        case Symptom.skinRashBleeding:
           return loc.symptomSkinRash;
-        case Symptom.nausea:
+        case Symptom.vomitingNausea:
           return loc.symptomNausea;
-        case Symptom.fatigue:
+        case Symptom.fatigueLethargic:
           return loc.symptomFatigue;
-        case Symptom.swollenGlands:
-          return loc.symptomSwollenGlands;
-        default:
-          return '';
+        case Symptom.abdominalPain:
+          return loc.symptomAbdominalPain;
       }
     }).where((s) => s.isNotEmpty).toList();
 
@@ -165,11 +146,6 @@ class SymptomResultScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
-
-    // Emergency state gets its own full-screen layout
-    if (assessment.level == RiskLevel.emergency) {
-      return _EmergencyScreen(loc: loc);
-    }
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -221,7 +197,7 @@ class SymptomResultScreen extends StatelessWidget {
                 ),
               ),
 
-              // ── Score ring ──────────────────────────────────────────────
+              // ── Score ring (normalized 0–10) ───────────────────────────
               if (!assessment.noSymptoms) ...[
                 const SizedBox(height: 8),
                 SizedBox(
@@ -234,7 +210,7 @@ class SymptomResultScreen extends StatelessWidget {
                         width: 200,
                         height: 200,
                         child: CircularProgressIndicator(
-                          value: assessment.total / 14.0,
+                          value: assessment.normalized / 10.0,
                           strokeWidth: 5,
                           strokeCap: StrokeCap.round,
                           backgroundColor:
@@ -256,7 +232,7 @@ class SymptomResultScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            '${assessment.total}',
+                            assessment.normalized.toStringAsFixed(1),
                             style: TextStyle(
                               fontSize: 52,
                               fontWeight: FontWeight.bold,
@@ -265,7 +241,7 @@ class SymptomResultScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '/ 14',
+                            '/ 10',
                             style: TextStyle(
                               fontSize: 14,
                               color: Colors.grey.shade500,
@@ -311,40 +287,41 @@ class SymptomResultScreen extends StatelessWidget {
                   ),
                 ),
 
-              const SizedBox(height: 18),
-
               // ── Risk badge ──────────────────────────────────────────────
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 18, vertical: 10),
-                decoration: BoxDecoration(
-                  color: _levelColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _levelColor,
+              if (!assessment.noSymptoms) ...[
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 18, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _levelColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _levelColor,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '${_levelLabel(loc).toUpperCase()} RISK',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: _levelColor,
+                      const SizedBox(width: 10),
+                      Text(
+                        '${_levelLabel(loc).toUpperCase()} RISK',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: _levelColor,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
 
               // ── Vector bonus note ───────────────────────────────────────
               if (assessment.vectorBonus > 0 && !assessment.noSymptoms) ...[
@@ -510,158 +487,6 @@ class SymptomResultScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Emergency full-screen
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _EmergencyScreen extends StatelessWidget {
-  final AppLocalizations loc;
-  const _EmergencyScreen({required this.loc});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFE74C3C),
-      body: SafeArea(
-        child: Column(
-          children: [
-            const Spacer(),
-            const Icon(Icons.emergency, size: 80, color: Colors.white),
-            const SizedBox(height: 20),
-            Text(
-              loc.riskLevelEmergency.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                letterSpacing: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(
-                loc.riskSummaryEmergency,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: Colors.white,
-                  height: 1.6,
-                ),
-              ),
-            ),
-            const Spacer(),
-
-            // White care card
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      loc.homeCareProtocol,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFFE74C3C),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _CareRow(
-                        icon: Icons.local_hospital_outlined,
-                        text: loc.emergencyCare1),
-                    const SizedBox(height: 8),
-                    _CareRow(
-                        icon: Icons.warning_amber_rounded,
-                        text: loc.emergencyCare2),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: () =>
-                      Navigator.of(context).popUntil((r) => r.isFirst),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFFE74C3C),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: Text(
-                    loc.backToHome,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Disclaimer
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                loc.medicalDisclaimerText,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Colors.white70,
-                  height: 1.5,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CareRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _CareRow({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: const Color(0xFFE74C3C)),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.4,
-              color: Colors.grey.shade800,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

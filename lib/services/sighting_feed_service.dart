@@ -16,7 +16,7 @@ class SightingFeedService {
 
   /// Returns a real-time stream of dengue vector sightings within [radiusM] meters of [center].
   /// Per documentation, sightings are shown within a fixed 100 m radius.
-  /// Filters out sightings older than 7 days.
+  /// Filters out sightings older than [AppConstants.sightingMaxAgeHours] hours.
   Stream<List<Sighting>> sightingsNear(
     LatLng center, {
     double radiusM = AppConstants.communityRadiusMeters,
@@ -33,7 +33,7 @@ class SightingFeedService {
     final double minLng = center.longitude - lngDelta;
     final double maxLng = center.longitude + lngDelta;
 
-    final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
+    final cutoff = DateTime.now().subtract(const Duration(hours: AppConstants.sightingMaxAgeHours));
     final distanceCalc = const Distance();
 
     // 2. Firestore bounding-box query on lat, and time filter
@@ -43,7 +43,7 @@ class SightingFeedService {
         .where('lat', isLessThanOrEqualTo: maxLat)
         .where(
           'timestamp',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(sevenDaysAgo),
+          isGreaterThanOrEqualTo: Timestamp.fromDate(cutoff),
         )
         .orderBy('lat')
         .snapshots()
