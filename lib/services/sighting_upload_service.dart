@@ -1,15 +1,30 @@
 import 'package:flutter/foundation.dart';
 import 'upload_queue_service.dart';
 
-class SightingUploadService {
-  static final SightingUploadService _instance = SightingUploadService._internal();
-  factory SightingUploadService() => _instance;
-  SightingUploadService._internal();
+typedef EnqueueSighting =
+    Future<EnqueueResult> Function({
+      required String species,
+      required double lat,
+      required double lng,
+      required double confidence,
+      required DateTime timestamp,
+    });
 
-  /// Uploads a confirmed dengue vector scan to the persistent queue for syncing to Firestore.
+class SightingUploadService {
+  static final SightingUploadService _instance =
+      SightingUploadService._internal();
+  factory SightingUploadService() => _instance;
+  SightingUploadService._internal() : _enqueue = UploadQueueService().enqueue;
+
+  @visibleForTesting
+  SightingUploadService.forTesting(this._enqueue);
+
+  final EnqueueSighting _enqueue;
+
+  /// Adds a confirmed dengue vector sighting to the persistent upload queue.
   ///
-  /// Returns [EnqueueResult.rateLimited] when the device has exceeded its
-  /// daily upload cap, so the UI can inform the user.
+  /// A [EnqueueResult.success] result means the item was queued, not that its
+  /// Firestore upload has completed.
   Future<EnqueueResult> upload({
     required String species,
     required double lat,
@@ -18,7 +33,7 @@ class SightingUploadService {
     required DateTime timestamp,
   }) async {
     try {
-      return await UploadQueueService().enqueue(
+      return await _enqueue(
         species: species,
         lat: lat,
         lng: lng,
@@ -27,8 +42,7 @@ class SightingUploadService {
       );
     } catch (e) {
       debugPrint('Failed to enqueue sighting: $e');
-      // We don't throw here to ensure the local app flow continues smoothly
-      return EnqueueResult.success; // degrade gracefully
+      return EnqueueResult.failure;
     }
   }
 }

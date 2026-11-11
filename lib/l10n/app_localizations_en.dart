@@ -166,7 +166,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resultSavedToHistory => 'Result saved to history';
 
   @override
-  String get sightingSharedToMap => 'Sighting shared to the dengue map!';
+  String get sightingQueuedForUpload => 'Sighting queued for upload.';
+
+  @override
+  String get sightingAlreadyQueued =>
+      'This sighting is already queued for upload.';
+
+  @override
+  String get sightingQueueFailed =>
+      'Could not queue this sighting. Please try again.';
 
   @override
   String get dailyUploadLimitReached =>
@@ -240,7 +248,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareResult => 'Share Result';
 
   @override
-  String get resultShared => 'Result Shared';
+  String get resultQueued => 'Queued';
 
   @override
   String get recordResult => 'Record Result';
@@ -645,6 +653,51 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get riskSummaryEmergency =>
       'Your symptoms include WHO dengue warning signs. Seek emergency medical attention immediately. Go to the nearest hospital or call emergency services now.';
+
+  @override
+  String get careTipMonitorTitle => 'Monitor health';
+
+  @override
+  String get careTipMonitorSubtitle =>
+      'Watch for any new or worsening symptoms';
+
+  @override
+  String get careTipProtectionTitle => 'Use protection';
+
+  @override
+  String get careTipProtectionSubtitle =>
+      'Use mosquito repellent and protective clothing';
+
+  @override
+  String get careTipRestTitle => 'Rest';
+
+  @override
+  String get careTipRestSubtitle => 'Limit physical exertion to aid recovery';
+
+  @override
+  String get careTipHydrateTitle => 'Hydrate';
+
+  @override
+  String get careTipHydrateSubtitle =>
+      'Drink fluids and electrolytes regularly';
+
+  @override
+  String get careTipMedicalTitle => 'Seek medical care';
+
+  @override
+  String get careTipMedicalSubtitle => 'Visit a healthcare facility today';
+
+  @override
+  String get careTipBloodTestTitle => 'Blood test';
+
+  @override
+  String get careTipBloodTestSubtitle => 'Confirm dengue diagnosis (NS1/CBC)';
+
+  @override
+  String get careTipAvoidNsaidsTitle => 'Avoid NSAIDs';
+
+  @override
+  String get careTipAvoidNsaidsSubtitle => 'Do not take aspirin or ibuprofen';
 
   @override
   String get whyResultWarningSigns =>

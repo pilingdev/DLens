@@ -168,7 +168,15 @@ class AppLocalizationsTl extends AppLocalizations {
   String get resultSavedToHistory => 'Naisave ang resulta sa kasaysayan';
 
   @override
-  String get sightingSharedToMap => 'Nai-share ang pagtingin sa dengue map!';
+  String get sightingQueuedForUpload => 'Nakapila ang sighting para i-upload.';
+
+  @override
+  String get sightingAlreadyQueued =>
+      'Nakapila na ang sighting na ito para i-upload.';
+
+  @override
+  String get sightingQueueFailed =>
+      'Hindi naidagdag sa pila ang sighting. Subukang muli.';
 
   @override
   String get dailyUploadLimitReached =>
@@ -242,7 +250,7 @@ class AppLocalizationsTl extends AppLocalizations {
   String get shareResult => 'Ibahagi ang Resulta';
 
   @override
-  String get resultShared => 'Nai-share na ang Resulta';
+  String get resultQueued => 'Nakapila';
 
   @override
   String get recordResult => 'I-rekord ang Resulta';
@@ -656,6 +664,54 @@ class AppLocalizationsTl extends AppLocalizations {
   @override
   String get riskSummaryEmergency =>
       'Ang inyong mga sintomas ay naglalaman ng mga babala ng dengue ng WHO. Humingi ng emergency na medikal na atensyon kaagad. Pumunta sa pinakamalapit na ospital o tumawag sa mga serbisyo ng emergency ngayon.';
+
+  @override
+  String get careTipMonitorTitle => 'Subaybayan ang Kalusugan';
+
+  @override
+  String get careTipMonitorSubtitle =>
+      'Bantayan ang anumang bago o lumalalang sintomas';
+
+  @override
+  String get careTipProtectionTitle => 'Gumamit ng Proteksyon';
+
+  @override
+  String get careTipProtectionSubtitle =>
+      'Gumamit ng panlaban sa lamok at damit na pananggalang';
+
+  @override
+  String get careTipRestTitle => 'Magpahinga';
+
+  @override
+  String get careTipRestSubtitle =>
+      'Limitahan ang pisikal na aktibidad upang makatulong sa paggaling';
+
+  @override
+  String get careTipHydrateTitle => 'Uminom ng Sapat na Likido';
+
+  @override
+  String get careTipHydrateSubtitle =>
+      'Regular na uminom ng tubig at mga inuming may electrolytes';
+
+  @override
+  String get careTipMedicalTitle => 'Humingi ng Pangangalagang Medikal';
+
+  @override
+  String get careTipMedicalSubtitle =>
+      'Bumisita sa pasilidad ng pangangalagang pangkalusugan ngayong araw';
+
+  @override
+  String get careTipBloodTestTitle => 'Pagsusuri ng Dugo';
+
+  @override
+  String get careTipBloodTestSubtitle => 'Kumpirmahin ang dengue (NS1/CBC)';
+
+  @override
+  String get careTipAvoidNsaidsTitle => 'Iwasan ang NSAIDs';
+
+  @override
+  String get careTipAvoidNsaidsSubtitle =>
+      'Huwag uminom ng aspirin o ibuprofen';
 
   @override
   String get whyResultWarningSigns =>

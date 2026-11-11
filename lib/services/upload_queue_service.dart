@@ -10,27 +10,44 @@ import '../utils/constants.dart';
 enum EnqueueResult {
   /// Item was accepted into the queue.
   success,
+
   /// Item was already in the queue (same key).
   duplicate,
+
   /// The device has reached its daily upload cap.
   rateLimited,
+
+  /// The sighting could not be added to the queue.
+  failure,
 }
 
 class UploadQueueService {
   static final UploadQueueService _instance = UploadQueueService._internal();
   factory UploadQueueService() => _instance;
-  UploadQueueService._internal();
+  UploadQueueService._internal()
+    : _hasInternetAccess = ConnectivityService().hasInternetAccess;
+
+  UploadQueueService.forTesting({
+    required Box queueBox,
+    required Box deadLetterBox,
+    required Box rateLimitBox,
+    required Future<bool> Function() hasInternetAccess,
+  }) : _queueBox = queueBox,
+       _deadLetterBox = deadLetterBox,
+       _rateLimitBox = rateLimitBox,
+       _hasInternetAccess = hasInternetAccess;
 
   static const String _boxName = 'upload_queue';
   static const String _deadLetterBoxName = 'dead_letter_queue';
   static const String _rateLimitBoxName = 'upload_rate_limit';
-  
+
   late Box _queueBox;
   late Box _deadLetterBox;
   late Box _rateLimitBox;
   Timer? _drainTimer;
   StreamSubscription? _connectivitySubscription;
   bool _isDraining = false;
+  final Future<bool> Function() _hasInternetAccess;
 
   Future<void> init() async {
     _queueBox = await Hive.openBox(_boxName);
@@ -43,11 +60,13 @@ class UploadQueueService {
     });
 
     // Listen to connectivity changes to trigger immediate drain
-    _connectivitySubscription = ConnectivityService().connectivityStream.listen((hasInternet) {
-      if (hasInternet) {
-        _drainQueue();
-      }
-    });
+    _connectivitySubscription = ConnectivityService().connectivityStream.listen(
+      (hasInternet) {
+        if (hasInternet) {
+          _drainQueue();
+        }
+      },
+    );
 
     // Initial drain attempt on startup
     _drainQueue();
@@ -69,8 +88,14 @@ class UploadQueueService {
     final latRounded = lat.toStringAsFixed(3);
     final lngRounded = lng.toStringAsFixed(3);
     // Round time to minute to catch rapid multi-clicks
-    final timeMinute = DateTime(timestamp.year, timestamp.month, timestamp.day, timestamp.hour, timestamp.minute).toIso8601String();
-    
+    final timeMinute = DateTime(
+      timestamp.year,
+      timestamp.month,
+      timestamp.day,
+      timestamp.hour,
+      timestamp.minute,
+    ).toIso8601String();
+
     return '$species-$latRounded-$lngRounded-$timeMinute';
   }
 
@@ -96,7 +121,9 @@ class UploadQueueService {
 
     // Per-device daily rate limit
     if (_isDailyLimitReached()) {
-      debugPrint('Daily upload limit reached (${AppConstants.maxDailySightingUploads}/day). Rejecting enqueue.');
+      debugPrint(
+        'Daily upload limit reached (${AppConstants.maxDailySightingUploads}/day). Rejecting enqueue.',
+      );
       return EnqueueResult.rateLimited;
     }
 
@@ -152,7 +179,10 @@ class UploadQueueService {
     final String? storedDate = _rateLimitBox.get('date') as String?;
     if (storedDate != today) return AppConstants.maxDailySightingUploads;
     final int count = (_rateLimitBox.get('count') as int?) ?? 0;
-    return (AppConstants.maxDailySightingUploads - count).clamp(0, AppConstants.maxDailySightingUploads);
+    return (AppConstants.maxDailySightingUploads - count).clamp(
+      0,
+      AppConstants.maxDailySightingUploads,
+    );
   }
 
   Future<void> _drainQueue() async {
@@ -161,13 +191,13 @@ class UploadQueueService {
 
     try {
       final now = DateTime.now();
-      
+
       // Get up to 10 items that are ready to be retried
       final itemsToProcess = <String, Map<dynamic, dynamic>>{};
       for (var key in _queueBox.keys) {
         final item = _queueBox.get(key) as Map<dynamic, dynamic>;
         final nextRetryTime = DateTime.parse(item['nextRetryTime'] as String);
-        
+
         if (now.isAfter(nextRetryTime) || now.isAtSameMomentAs(nextRetryTime)) {
           itemsToProcess[key as String] = item;
           if (itemsToProcess.length >= 10) break;
@@ -180,7 +210,7 @@ class UploadQueueService {
       }
 
       // Check internet before attempting Firestore write
-      final hasInternet = await ConnectivityService().hasInternetAccess();
+      final hasInternet = await _hasInternetAccess();
       if (!hasInternet) {
         debugPrint('No internet access. Delaying queue drain.');
         _isDraining = false;
@@ -198,7 +228,9 @@ class UploadQueueService {
               .timeout(const Duration(seconds: 10));
           user = authResult.user;
         } catch (authErr) {
-          debugPrint('Auth failed during queue drain (will retry later): $authErr');
+          debugPrint(
+            'Auth failed during queue drain (will retry later): $authErr',
+          );
           _isDraining = false;
           return;
         }
@@ -211,29 +243,33 @@ class UploadQueueService {
 
       final db = FirebaseFirestore.instance;
       final batch = db.batch();
-      
+
       for (var entry in itemsToProcess.entries) {
         final item = entry.value;
         final docRef = db.collection('sightings').doc(); // Auto-ID
-        
+
         batch.set(docRef, {
           'species': item['species'],
           'lat': item['lat'],
           'lng': item['lng'],
           'confidence': item['confidence'],
-          'timestamp': Timestamp.fromDate(DateTime.parse(item['timestamp'] as String)),
+          'timestamp': Timestamp.fromDate(
+            DateTime.parse(item['timestamp'] as String),
+          ),
           'userId': user.uid,
         });
       }
 
       try {
         await batch.commit();
-        
+
         // Success: remove processed items from queue
         for (var key in itemsToProcess.keys) {
           await _queueBox.delete(key);
         }
-        debugPrint('Successfully batched uploaded ${itemsToProcess.length} items.');
+        debugPrint(
+          'Successfully batched uploaded ${itemsToProcess.length} items.',
+        );
       } on FirebaseException catch (e) {
         debugPrint('Firestore Batch Error: ${e.code} - ${e.message}');
         await _handleDrainError(itemsToProcess, e);
@@ -246,12 +282,17 @@ class UploadQueueService {
     }
   }
 
-  Future<void> _handleDrainError(Map<String, Map<dynamic, dynamic>> items, Exception error) async {
+  Future<void> _handleDrainError(
+    Map<String, Map<dynamic, dynamic>> items,
+    Exception error,
+  ) async {
     bool isPermanent = false;
-    
+
     if (error is FirebaseException) {
       // 429 Resource Exhausted, 503 Service Unavailable -> transient
-      if (error.code == 'permission-denied' || error.code == 'invalid-argument' || error.code == 'unauthenticated') {
+      if (error.code == 'permission-denied' ||
+          error.code == 'invalid-argument' ||
+          error.code == 'unauthenticated') {
         isPermanent = true;
       }
     }
@@ -259,7 +300,7 @@ class UploadQueueService {
     for (var entry in items.entries) {
       final key = entry.key;
       final item = Map<String, dynamic>.from(entry.value);
-      
+
       if (isPermanent) {
         // Move to dead letter queue
         debugPrint('Permanent error. Moving item $key to dead letter box.');
@@ -273,7 +314,9 @@ class UploadQueueService {
         // unbounded Hive storage growth on persistently-failing uploads.
         const int maxRetries = 5;
         if (retryCount >= maxRetries) {
-          debugPrint('Max retries reached. Moving item $key to dead letter box.');
+          debugPrint(
+            'Max retries reached. Moving item $key to dead letter box.',
+          );
           await _deadLetterBox.put(key, item);
           await _queueBox.delete(key);
           continue;
@@ -281,10 +324,12 @@ class UploadQueueService {
 
         int backoffSeconds = (1 << retryCount);
         if (backoffSeconds > 60) backoffSeconds = 60;
-        
+
         item['retryCount'] = retryCount;
-        item['nextRetryTime'] = DateTime.now().add(Duration(seconds: backoffSeconds)).toIso8601String();
-        
+        item['nextRetryTime'] = DateTime.now()
+            .add(Duration(seconds: backoffSeconds))
+            .toIso8601String();
+
         await _queueBox.put(key, item);
       }
     }

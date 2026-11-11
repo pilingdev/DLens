@@ -386,11 +386,23 @@ abstract class AppLocalizations {
   /// **'Result saved to history'**
   String get resultSavedToHistory;
 
-  /// No description provided for @sightingSharedToMap.
+  /// No description provided for @sightingQueuedForUpload.
   ///
   /// In en, this message translates to:
-  /// **'Sighting shared to the dengue map!'**
-  String get sightingSharedToMap;
+  /// **'Sighting queued for upload.'**
+  String get sightingQueuedForUpload;
+
+  /// No description provided for @sightingAlreadyQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'This sighting is already queued for upload.'**
+  String get sightingAlreadyQueued;
+
+  /// No description provided for @sightingQueueFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not queue this sighting. Please try again.'**
+  String get sightingQueueFailed;
 
   /// No description provided for @dailyUploadLimitReached.
   ///
@@ -518,11 +530,11 @@ abstract class AppLocalizations {
   /// **'Share Result'**
   String get shareResult;
 
-  /// No description provided for @resultShared.
+  /// No description provided for @resultQueued.
   ///
   /// In en, this message translates to:
-  /// **'Result Shared'**
-  String get resultShared;
+  /// **'Queued'**
+  String get resultQueued;
 
   /// No description provided for @recordResult.
   ///
@@ -1243,6 +1255,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your symptoms include WHO dengue warning signs. Seek emergency medical attention immediately. Go to the nearest hospital or call emergency services now.'**
   String get riskSummaryEmergency;
+
+  /// No description provided for @careTipMonitorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitor health'**
+  String get careTipMonitorTitle;
+
+  /// No description provided for @careTipMonitorSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch for any new or worsening symptoms'**
+  String get careTipMonitorSubtitle;
+
+  /// No description provided for @careTipProtectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use protection'**
+  String get careTipProtectionTitle;
+
+  /// No description provided for @careTipProtectionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use mosquito repellent and protective clothing'**
+  String get careTipProtectionSubtitle;
+
+  /// No description provided for @careTipRestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest'**
+  String get careTipRestTitle;
+
+  /// No description provided for @careTipRestSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Limit physical exertion to aid recovery'**
+  String get careTipRestSubtitle;
+
+  /// No description provided for @careTipHydrateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Hydrate'**
+  String get careTipHydrateTitle;
+
+  /// No description provided for @careTipHydrateSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Drink fluids and electrolytes regularly'**
+  String get careTipHydrateSubtitle;
+
+  /// No description provided for @careTipMedicalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek medical care'**
+  String get careTipMedicalTitle;
+
+  /// No description provided for @careTipMedicalSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit a healthcare facility today'**
+  String get careTipMedicalSubtitle;
+
+  /// No description provided for @careTipBloodTestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood test'**
+  String get careTipBloodTestTitle;
+
+  /// No description provided for @careTipBloodTestSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm dengue diagnosis (NS1/CBC)'**
+  String get careTipBloodTestSubtitle;
+
+  /// No description provided for @careTipAvoidNsaidsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Avoid NSAIDs'**
+  String get careTipAvoidNsaidsTitle;
+
+  /// No description provided for @careTipAvoidNsaidsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not take aspirin or ibuprofen'**
+  String get careTipAvoidNsaidsSubtitle;
 
   /// No description provided for @whyResultWarningSigns.
   ///

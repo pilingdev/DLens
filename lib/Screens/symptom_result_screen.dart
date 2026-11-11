@@ -58,56 +58,56 @@ class SymptomResultScreen extends StatelessWidget {
     }
   }
 
-  List<Map<String, dynamic>> _careTips(RiskLevel level) {
+  List<_CareTip> _careTips(AppLocalizations loc, RiskLevel level) {
     switch (level) {
       case RiskLevel.low:
         return [
-          {
-            'title': 'Monitor Health',
-            'subtitle': 'Watch for any new or worsening symptoms',
-            'icon': Icons.visibility_outlined,
-          },
-          {
-            'title': 'Use Protection',
-            'subtitle': 'Mosquito repellent and protective clothing',
-            'icon': Icons.shield_outlined,
-          },
+          _CareTip(
+            title: loc.careTipMonitorTitle,
+            subtitle: loc.careTipMonitorSubtitle,
+            icon: Icons.visibility_outlined,
+          ),
+          _CareTip(
+            title: loc.careTipProtectionTitle,
+            subtitle: loc.careTipProtectionSubtitle,
+            icon: Icons.shield_outlined,
+          ),
         ];
       case RiskLevel.moderate:
         return [
-          {
-            'title': 'Rest',
-            'subtitle': 'Limit physical exertion to aid recovery',
-            'icon': Icons.hotel_outlined,
-          },
-          {
-            'title': 'Hydrate',
-            'subtitle': 'Fluids and electrolytes consistently',
-            'icon': Icons.local_drink_outlined,
-          },
-          {
-            'title': 'Monitor',
-            'subtitle': 'Watch for worsening or new symptoms',
-            'icon': Icons.visibility_outlined,
-          },
+          _CareTip(
+            title: loc.careTipRestTitle,
+            subtitle: loc.careTipRestSubtitle,
+            icon: Icons.hotel_outlined,
+          ),
+          _CareTip(
+            title: loc.careTipHydrateTitle,
+            subtitle: loc.careTipHydrateSubtitle,
+            icon: Icons.local_drink_outlined,
+          ),
+          _CareTip(
+            title: loc.careTipMonitorTitle,
+            subtitle: loc.careTipMonitorSubtitle,
+            icon: Icons.visibility_outlined,
+          ),
         ];
       case RiskLevel.high:
         return [
-          {
-            'title': 'Seek Medical Care',
-            'subtitle': 'Visit a healthcare facility today',
-            'icon': Icons.local_hospital_outlined,
-          },
-          {
-            'title': 'Blood Test',
-            'subtitle': 'Confirm dengue diagnosis (NS1/CBC)',
-            'icon': Icons.science_outlined,
-          },
-          {
-            'title': 'Avoid NSAIDs',
-            'subtitle': 'No aspirin or ibuprofen',
-            'icon': Icons.dangerous_outlined,
-          },
+          _CareTip(
+            title: loc.careTipMedicalTitle,
+            subtitle: loc.careTipMedicalSubtitle,
+            icon: Icons.local_hospital_outlined,
+          ),
+          _CareTip(
+            title: loc.careTipBloodTestTitle,
+            subtitle: loc.careTipBloodTestSubtitle,
+            icon: Icons.science_outlined,
+          ),
+          _CareTip(
+            title: loc.careTipAvoidNsaidsTitle,
+            subtitle: loc.careTipAvoidNsaidsSubtitle,
+            icon: Icons.dangerous_outlined,
+          ),
         ];
     }
   }
@@ -118,26 +118,29 @@ class SymptomResultScreen extends StatelessWidget {
     if (assessment.noSymptoms) return '';
     if (assessment.topContributors.isEmpty) return '';
 
-    final names = assessment.topContributors.map((s) {
-      switch (s) {
-        case Symptom.highFever:
-          return loc.symptomHighFever;
-        case Symptom.retroOrbitalPain:
-          return loc.symptomEyePain;
-        case Symptom.severeJointMusclePain:
-          return loc.symptomJointPain;
-        case Symptom.severeHeadache:
-          return loc.symptomSevereHeadache;
-        case Symptom.skinRashBleeding:
-          return loc.symptomSkinRash;
-        case Symptom.vomitingNausea:
-          return loc.symptomNausea;
-        case Symptom.fatigueLethargic:
-          return loc.symptomFatigue;
-        case Symptom.abdominalPain:
-          return loc.symptomAbdominalPain;
-      }
-    }).where((s) => s.isNotEmpty).toList();
+    final names = assessment.topContributors
+        .map((s) {
+          switch (s) {
+            case Symptom.highFever:
+              return loc.symptomHighFever;
+            case Symptom.retroOrbitalPain:
+              return loc.symptomEyePain;
+            case Symptom.severeJointMusclePain:
+              return loc.symptomJointPain;
+            case Symptom.severeHeadache:
+              return loc.symptomSevereHeadache;
+            case Symptom.skinRashBleeding:
+              return loc.symptomSkinRash;
+            case Symptom.vomitingNausea:
+              return loc.symptomNausea;
+            case Symptom.fatigueLethargic:
+              return loc.symptomFatigue;
+            case Symptom.abdominalPain:
+              return loc.symptomAbdominalPain;
+          }
+        })
+        .where((s) => s.isNotEmpty)
+        .toList();
 
     if (names.isEmpty) return '';
     return loc.whyResultContributors(names.join(loc.andConnector));
@@ -170,7 +173,10 @@ class SymptomResultScreen extends StatelessWidget {
             children: [
               // ── Medical disclaimer ──────────────────────────────────────
               Container(
-                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                margin: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: Colors.amber.shade50,
@@ -180,8 +186,11 @@ class SymptomResultScreen extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline,
-                        color: Colors.amber.shade800, size: 20),
+                    Icon(
+                      Icons.info_outline,
+                      color: Colors.amber.shade800,
+                      size: 20,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -213,8 +222,7 @@ class SymptomResultScreen extends StatelessWidget {
                           value: assessment.normalized / 10.0,
                           strokeWidth: 5,
                           strokeCap: StrokeCap.round,
-                          backgroundColor:
-                              _levelColor.withValues(alpha: 0.18),
+                          backgroundColor: _levelColor.withValues(alpha: 0.18),
                           color: _levelColor,
                         ),
                       ),
@@ -260,18 +268,18 @@ class SymptomResultScreen extends StatelessWidget {
               if (assessment.noSymptoms)
                 Container(
                   margin: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 8),
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: _green.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
-                    border:
-                        Border.all(color: _green.withValues(alpha: 0.3)),
+                    border: Border.all(color: _green.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.check_circle_outline,
-                          color: _green, size: 28),
+                      Icon(Icons.check_circle_outline, color: _green, size: 28),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -292,7 +300,9 @@ class SymptomResultScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 18, vertical: 10),
+                    horizontal: 18,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: _levelColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(24),
@@ -327,8 +337,10 @@ class SymptomResultScreen extends StatelessWidget {
               if (assessment.vectorBonus > 0 && !assessment.noSymptoms) ...[
                 const SizedBox(height: 10),
                 Text(
-                  loc.vectorBonusNote(mosquitoType ?? 'Dengue vector',
-                      assessment.vectorBonus),
+                  loc.vectorBonusNote(
+                    mosquitoType ?? 'Dengue vector',
+                    assessment.vectorBonus,
+                  ),
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.grey.shade500,
@@ -377,7 +389,9 @@ class SymptomResultScreen extends StatelessWidget {
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
                             color: _levelColor.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(10),
@@ -396,7 +410,7 @@ class SymptomResultScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
                     _CareTipsGrid(
-                      tips: _careTips(assessment.level),
+                      tips: _careTips(loc, assessment.level),
                       accent: _levelColor,
                     ),
                   ],
@@ -495,8 +509,20 @@ class SymptomResultScreen extends StatelessWidget {
 // Care tips grid
 // ─────────────────────────────────────────────────────────────────────────────
 
+class _CareTip {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  const _CareTip({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+  });
+}
+
 class _CareTipsGrid extends StatelessWidget {
-  final List<Map<String, dynamic>> tips;
+  final List<_CareTip> tips;
   final Color accent;
 
   const _CareTipsGrid({required this.tips, required this.accent});
@@ -531,12 +557,11 @@ class _CareTipsGrid extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: accent.withValues(alpha: 0.14),
                   ),
-                  child: Icon(tip['icon'] as IconData,
-                      size: 22, color: accent),
+                  child: Icon(tip.icon, size: 22, color: accent),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  tip['title'] as String,
+                  tip.title,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -546,7 +571,7 @@ class _CareTipsGrid extends StatelessWidget {
                 const SizedBox(height: 4),
                 Expanded(
                   child: Text(
-                    tip['subtitle'] as String,
+                    tip.subtitle,
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.35,

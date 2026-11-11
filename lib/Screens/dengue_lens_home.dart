@@ -19,7 +19,11 @@ import 'camera_tips_sheet.dart';
 class DengueLensHome extends StatefulWidget {
   final bool modelReady;
   final bool authFailed;
-  const DengueLensHome({super.key, required this.modelReady, this.authFailed = false});
+  const DengueLensHome({
+    super.key,
+    required this.modelReady,
+    this.authFailed = false,
+  });
 
   @override
   State<DengueLensHome> createState() => _DengueLensHomeState();
@@ -34,7 +38,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
   final GlobalKey _scanButtonKey = GlobalKey();
   final GlobalKey _uploadButtonKey = GlobalKey();
   final GlobalKey _navBarKey = GlobalKey();
-  final GlobalKey _fabKey = GlobalKey();
+  final GlobalKey _settingsButtonKey = GlobalKey();
 
   @override
   void initState() {
@@ -59,7 +63,11 @@ class _DengueLensHomeState extends State<DengueLensHome> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        icon: Icon(Icons.info_outline_rounded, size: 48, color: Colors.orange.shade700),
+        icon: Icon(
+          Icons.info_outline_rounded,
+          size: 48,
+          color: Colors.orange.shade700,
+        ),
         title: const Text(
           'Important Disclaimer',
           style: TextStyle(fontWeight: FontWeight.bold),
@@ -280,13 +288,16 @@ class _DengueLensHomeState extends State<DengueLensHome> {
             child: Column(
               children: [
                 // Header
-                const HomeHeader(),
+                HomeHeader(settingsKey: _settingsButtonKey),
 
                 // Status banner: Model not ready or Community sharing offline
                 if (!widget.modelReady)
                   Container(
                     margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.red.shade50,
                       borderRadius: BorderRadius.circular(10),
@@ -294,7 +305,11 @@ class _DengueLensHomeState extends State<DengueLensHome> {
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.error_outline, size: 20, color: Colors.red.shade800),
+                        Icon(
+                          Icons.error_outline,
+                          size: 20,
+                          color: Colors.red.shade800,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -312,7 +327,10 @@ class _DengueLensHomeState extends State<DengueLensHome> {
                 else if (widget.authFailed)
                   Container(
                     margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.amber.shade50,
                       borderRadius: BorderRadius.circular(10),
@@ -320,7 +338,11 @@ class _DengueLensHomeState extends State<DengueLensHome> {
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.cloud_off, size: 20, color: Colors.amber.shade800),
+                        Icon(
+                          Icons.cloud_off,
+                          size: 20,
+                          color: Colors.amber.shade800,
+                        ),
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
@@ -575,7 +597,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
             scanKey: _scanButtonKey,
             uploadKey: _uploadButtonKey,
             navBarKey: _navBarKey,
-            fabKey: _fabKey,
+            settingsKey: _settingsButtonKey,
             onDismiss: () {
               if (mounted) setState(() => _showTutorial = false);
             },
@@ -586,7 +608,9 @@ class _DengueLensHomeState extends State<DengueLensHome> {
 }
 
 class HomeHeader extends StatelessWidget {
-  const HomeHeader({super.key});
+  final GlobalKey? settingsKey;
+
+  const HomeHeader({super.key, this.settingsKey});
 
   @override
   Widget build(BuildContext context) {
@@ -598,10 +622,7 @@ class HomeHeader extends StatelessWidget {
         children: [
           // Info icon — opens camera tips sheet on demand
           IconButton(
-            icon: const Icon(
-              Icons.info_outline_rounded,
-              color: Colors.black54,
-            ),
+            icon: const Icon(Icons.info_outline_rounded, color: Colors.black54),
             tooltip: 'Camera Tips',
             onPressed: () => CameraTipsSheet.show(context),
           ),
@@ -612,6 +633,7 @@ class HomeHeader extends StatelessWidget {
           ),
           // Settings button
           IconButton(
+            key: settingsKey,
             icon: const Icon(Icons.settings_outlined, color: Colors.black54),
             tooltip: loc.settings,
             onPressed: () {

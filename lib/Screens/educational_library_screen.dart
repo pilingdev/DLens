@@ -22,14 +22,6 @@ class EducationalLibraryScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
       ),
-      floatingActionButton: FloatingActionButton.small(
-        heroTag: 'manual_educational_library',
-        onPressed: () {
-          // TODO: Implement user manual navigation
-        },
-        backgroundColor: Colors.white,
-        child: const Icon(Icons.menu_book, color: Color(0xFF2ECC71)),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

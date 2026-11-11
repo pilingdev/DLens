@@ -8,13 +8,14 @@ import 'dart:math' as math;
 import 'package:image/image.dart' as img;
 import '../models/prediction_result.dart';
 import '../models/scan_record.dart';
+import '../providers/history_provider.dart';
 import '../services/connectivity_service.dart';
 import '../services/history_service.dart';
 import '../services/location_service.dart';
 import '../services/sighting_upload_service.dart';
 import '../services/upload_queue_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:path_provider/path_provider.dart';
 import 'symptom_questionnaire_screen.dart';
 
 class ResultScreen extends StatefulWidget {
@@ -61,7 +62,7 @@ class _ResultScreenState extends State<ResultScreen> {
 
   // Duplicate-prevention & loading flags
   bool _isRecorded = false;
-  bool _isShared = false;
+  bool _isQueued = false;
   bool _isRecording = false;
   bool _isSharing = false;
 
@@ -134,48 +135,34 @@ class _ResultScreenState extends State<ResultScreen> {
     setState(() => _isRecording = true);
 
     try {
+      final container = ProviderScope.containerOf(context, listen: false);
       final normalized = widget.result.toLowerCase();
       final isPositive = normalized == 'positive';
 
       // 1. Get GPS for the local record (prefer captured position at scan time)
-      final pos = _capturedPosition ?? await LocationService().getCurrentPosition();
+      final pos =
+          _capturedPosition ?? await LocationService().getCurrentPosition();
       final locString = pos != null
           ? LocationService().toLocationString(pos)
           : null;
 
-      // Persist the scan image to app documents directory so cache cleaners cannot remove it
-      File? persistentImageFile = widget.imagePath;
-      if (widget.imagePath != null && widget.imagePath!.existsSync()) {
-        try {
-          final docDir = await getApplicationDocumentsDirectory();
-          final scansDir = Directory('${docDir.path}/scans');
-          if (!scansDir.existsSync()) {
-            await scansDir.create(recursive: true);
-          }
-          final targetPath = '${scansDir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg';
-          persistentImageFile = await widget.imagePath!.copy(targetPath);
-        } catch (_) {
-          persistentImageFile = widget.imagePath;
-        }
-      }
-
-      // 2. Save locally only
-      await HistoryService().addRecord(
-        ScanRecord(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          mosquitoType: widget.mosquitoType,
-          result: isPositive ? 'Dengue vector' : 'Not a dengue vector',
-          confidence: widget.confidence,
-          date: widget.testDate,
-          imageFile: persistentImageFile,
-          location: locString,
-          detectionCount:
-              widget.savedDetectionCount ?? (widget.detections?.length ?? 1),
-          detections: widget.detections,
-          imageWidth: widget.imageSize?.width,
-          imageHeight: widget.imageSize?.height,
-        ),
+      // 2. Save locally only; the HistoryNotifier keeps the UI state in sync.
+      final record = ScanRecord(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        mosquitoType: widget.mosquitoType,
+        result: isPositive ? 'Dengue vector' : 'Not a dengue vector',
+        confidence: widget.confidence,
+        date: widget.testDate,
+        imageFile: widget.imagePath,
+        location: locString,
+        detectionCount:
+            widget.savedDetectionCount ?? (widget.detections?.length ?? 1),
+        detections: widget.detections,
+        imageWidth: widget.imageSize?.width,
+        imageHeight: widget.imageSize?.height,
       );
+
+      await container.read(historyProvider.notifier).addRecord(record);
 
       if (mounted) {
         setState(() => _isRecorded = true);
@@ -194,7 +181,7 @@ class _ResultScreenState extends State<ResultScreen> {
 
   /// Uploads the dengue vector sighting to Firestore (shared on the map).
   void _shareResult() async {
-    if (_isShared || _isSharing) return;
+    if (_isQueued || _isSharing) return;
     setState(() => _isSharing = true);
 
     try {
@@ -206,7 +193,8 @@ class _ResultScreenState extends State<ResultScreen> {
       }
 
       // 2. Get GPS (prefer captured position at scan time)
-      final pos = _capturedPosition ?? await LocationService().getCurrentPosition();
+      final pos =
+          _capturedPosition ?? await LocationService().getCurrentPosition();
       if (pos == null) {
         if (mounted) {
           final loc = AppLocalizations.of(context)!;
@@ -244,22 +232,27 @@ class _ResultScreenState extends State<ResultScreen> {
 
       if (mounted) {
         final loc = AppLocalizations.of(context)!;
-        if (result == EnqueueResult.rateLimited) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(loc.dailyUploadLimitReached),
-              backgroundColor: const Color(0xFFE67E22),
-            ),
-          );
-        } else {
-          setState(() => _isShared = true);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(loc.sightingSharedToMap),
-              backgroundColor: const Color(0xFF2ECC71),
-            ),
-          );
+        late String message;
+        late Color backgroundColor;
+        switch (result) {
+          case EnqueueResult.success:
+            setState(() => _isQueued = true);
+            message = loc.sightingQueuedForUpload;
+            backgroundColor = const Color(0xFF2ECC71);
+          case EnqueueResult.duplicate:
+            setState(() => _isQueued = true);
+            message = loc.sightingAlreadyQueued;
+            backgroundColor = const Color(0xFF3498DB);
+          case EnqueueResult.rateLimited:
+            message = loc.dailyUploadLimitReached;
+            backgroundColor = const Color(0xFFE67E22);
+          case EnqueueResult.failure:
+            message = loc.sightingQueueFailed;
+            backgroundColor = const Color(0xFFE74C3C);
         }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message), backgroundColor: backgroundColor),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);
@@ -773,7 +766,9 @@ class _ResultScreenState extends State<ResultScreen> {
     final loc = AppLocalizations.of(context);
     final detections = _overlayDetections;
     final isPositive = _hasAnyDengueVector;
-    final resultColor = isPositive ? const Color(0xFFC62828) : const Color(0xFF2E7D32);
+    final resultColor = isPositive
+        ? const Color(0xFFC62828)
+        : const Color(0xFF2E7D32);
     final resultMessage = isPositive
         ? 'Dengue vector'
         : (loc?.notADengueVector ?? 'Not a dengue vector');
@@ -808,7 +803,7 @@ class _ResultScreenState extends State<ResultScreen> {
                         detections.length == 1
                             ? (loc?.detectionResult ?? 'Detection Result')
                             : (loc?.detectionResults(detections.length) ??
-                                'Detection Results (${detections.length})'),
+                                  'Detection Results (${detections.length})'),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -843,7 +838,8 @@ class _ResultScreenState extends State<ResultScreen> {
                               _DetailRow(
                                 label: detections.length == 1
                                     ? (loc?.mosquitoType ?? 'Mosquito Type')
-                                    : (loc?.primaryMosquito ?? 'Primary Mosquito'),
+                                    : (loc?.primaryMosquito ??
+                                          'Primary Mosquito'),
                                 value: widget.mosquitoType,
                               ),
                               const Divider(),
@@ -937,7 +933,7 @@ class _ResultScreenState extends State<ResultScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: (_isShared || _isSharing)
+                            onPressed: (_isQueued || _isSharing)
                                 ? null
                                 : _shareResult,
                             icon: _isSharing
@@ -950,19 +946,19 @@ class _ResultScreenState extends State<ResultScreen> {
                                     ),
                                   )
                                 : Icon(
-                                    _isShared
+                                    _isQueued
                                         ? Icons.check_circle
                                         : Icons.share,
                                     size: 20,
                                   ),
                             label: Text(
-                              _isShared
-                                  ? AppLocalizations.of(context)!.resultShared
+                              _isQueued
+                                  ? AppLocalizations.of(context)!.resultQueued
                                   : AppLocalizations.of(context)!.shareResult,
                             ),
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              backgroundColor: _isShared
+                              backgroundColor: _isQueued
                                   ? const Color(0xFF2ECC71)
                                   : const Color(0xFFE67E22),
                               foregroundColor: Colors.white,
@@ -985,10 +981,14 @@ class _ResultScreenState extends State<ResultScreen> {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF3498DB).withValues(alpha: 0.08),
+                            color: const Color(
+                              0xFF3498DB,
+                            ).withValues(alpha: 0.08),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: const Color(0xFF3498DB).withValues(alpha: 0.25),
+                              color: const Color(
+                                0xFF3498DB,
+                              ).withValues(alpha: 0.25),
                             ),
                           ),
                           child: Row(
@@ -1015,8 +1015,9 @@ class _ResultScreenState extends State<ResultScreen> {
                                   borderRadius: BorderRadius.circular(4),
                                   child: LinearProgressIndicator(
                                     value: _savedScanCount / _maxScans,
-                                    backgroundColor: const Color(0xFF3498DB)
-                                        .withValues(alpha: 0.15),
+                                    backgroundColor: const Color(
+                                      0xFF3498DB,
+                                    ).withValues(alpha: 0.15),
                                     color: _savedScanCount >= _maxScans
                                         ? const Color(0xFFF39C12)
                                         : const Color(0xFF3498DB),
@@ -1038,7 +1039,9 @@ class _ResultScreenState extends State<ResultScreen> {
                               color: const Color(0xFFFFF3CD),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: const Color(0xFFF39C12).withValues(alpha: 0.6),
+                                color: const Color(
+                                  0xFFF39C12,
+                                ).withValues(alpha: 0.6),
                               ),
                             ),
                             child: Row(
@@ -1052,7 +1055,7 @@ class _ResultScreenState extends State<ResultScreen> {
                                 const SizedBox(width: 10),
                                 const Expanded(
                                   child: Text(
-                                    'You have 12 saved scans (maximum). '  
+                                    'You have 12 saved scans (maximum). '
                                     'Saving this scan will automatically delete your oldest saved scan.',
                                     style: TextStyle(
                                       fontSize: 12.5,

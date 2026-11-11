@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../models/prediction_result.dart';
-import '../services/history_service.dart';
+import '../providers/history_provider.dart';
 import '../services/tflite_service.dart';
 import '../services/location_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/scan_record.dart';
 import 'result_screen.dart';
@@ -14,14 +15,14 @@ import 'educational_library_screen.dart';
 import 'symptom_questionnaire_screen.dart';
 import 'point_map_screen.dart';
 
-class DengueLensHistory extends StatefulWidget {
+class DengueLensHistory extends ConsumerStatefulWidget {
   const DengueLensHistory({super.key});
 
   @override
-  State<DengueLensHistory> createState() => _DengueLensHistoryState();
+  ConsumerState<DengueLensHistory> createState() => _DengueLensHistoryState();
 }
 
-class _DengueLensHistoryState extends State<DengueLensHistory> {
+class _DengueLensHistoryState extends ConsumerState<DengueLensHistory> {
   bool _scanning = false;
 
   /// Returns the bounding box of the highest-priority detection.
@@ -98,7 +99,7 @@ class _DengueLensHistoryState extends State<DengueLensHistory> {
 
   @override
   Widget build(BuildContext context) {
-    final records = HistoryService().records;
+    final records = ref.watch(historyProvider);
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9F8),
       body: SafeArea(
@@ -115,38 +116,23 @@ class _DengueLensHistoryState extends State<DengueLensHistory> {
           ],
         ),
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.small(
-            heroTag: 'manual_history',
-            onPressed: () {
-              // TODO: Implement user manual navigation
-            },
-            backgroundColor: Colors.white,
-            child: const Icon(Icons.menu_book, color: Color(0xFF2ECC71)),
-          ),
-          const SizedBox(height: 16),
-          FloatingActionButton(
-            heroTag: 'camera_history',
-            onPressed: _captureImageFromCamera,
-            backgroundColor: const Color(0xFF2ECC71),
-            elevation: 4,
-            shape: const CircleBorder(),
-            tooltip: 'New Scan',
-            child: _scanning
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2.5,
-                    ),
-                  )
-                : const Icon(Icons.camera_alt, color: Colors.white),
-          ),
-        ],
+      floatingActionButton: FloatingActionButton(
+        heroTag: 'camera_history',
+        onPressed: _captureImageFromCamera,
+        backgroundColor: const Color(0xFF2ECC71),
+        elevation: 4,
+        shape: const CircleBorder(),
+        tooltip: 'New Scan',
+        child: _scanning
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2.5,
+                ),
+              )
+            : const Icon(Icons.camera_alt, color: Colors.white),
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
@@ -356,7 +342,8 @@ class _ScanListState extends State<ScanList> {
     );
 
     if (confirmed == true && context.mounted) {
-      await HistoryService().deleteRecord(record.id);
+      final container = ProviderScope.containerOf(context, listen: false);
+      await container.read(historyProvider.notifier).deleteRecord(record.id);
       widget.onRecordDeleted();
       if (context.mounted) {
         final l = AppLocalizations.of(context)!;

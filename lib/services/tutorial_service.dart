@@ -15,40 +15,52 @@ class TutorialService {
   factory TutorialService() => _instance;
   TutorialService._internal();
 
-  late Box _box;
+  Box? _box;
+
+  Future<Box> _ensureBox() async {
+    _box ??= await Hive.openBox(_boxName);
+    return _box!;
+  }
 
   /// Opens the Hive box for tutorial preferences.
   /// Must be called after [Hive.initFlutter()].
   Future<void> init() async {
-    _box = await Hive.openBox(_boxName);
+    await _ensureBox();
   }
 
   /// Whether the user has already seen the onboarding tutorial.
-  bool get hasSeenTutorial => _box.get(_hasSeenKey, defaultValue: false);
+  bool get hasSeenTutorial =>
+      _box?.get(_hasSeenKey, defaultValue: false) ?? false;
 
   /// Marks the tutorial as completed so it won't auto-show again.
   Future<void> markTutorialSeen() async {
-    await _box.put(_hasSeenKey, true);
+    final box = await _ensureBox();
+    await box.put(_hasSeenKey, true);
   }
 
   /// Resets the flag so the tutorial can be replayed.
   Future<void> resetTutorial() async {
-    await _box.put(_hasSeenKey, false);
+    final box = await _ensureBox();
+    await box.put(_hasSeenKey, false);
   }
 
   /// Whether the user has dismissed the accuracy disclaimer.
-  bool get hasSeenDisclaimer => _box.get(_hasSeenDisclaimerKey, defaultValue: false);
+  bool get hasSeenDisclaimer =>
+      _box?.get(_hasSeenDisclaimerKey, defaultValue: false) ?? false;
 
   /// Marks the disclaimer as dismissed so it won't show again.
   Future<void> markDisclaimerSeen() async {
-    await _box.put(_hasSeenDisclaimerKey, true);
+    final box = await _ensureBox();
+    await box.put(_hasSeenDisclaimerKey, true);
   }
 
   /// Whether the user has seen (and dismissed) the camera tips notice.
-  bool get hasSeenCameraTips => _box.get(_hasSeenCameraTipsKey, defaultValue: false);
+  bool get hasSeenCameraTips =>
+      _box?.get(_hasSeenCameraTipsKey, defaultValue: false) ?? false;
 
   /// Marks the camera tips as seen so the notice won't auto-show again.
   Future<void> markCameraTipsSeen() async {
-    await _box.put(_hasSeenCameraTipsKey, true);
+    final box = await _ensureBox();
+    await box.put(_hasSeenCameraTipsKey, true);
   }
 }

@@ -9,6 +9,7 @@ import '../models/sighting_model.dart';
 import '../services/location_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sighting_feed_service.dart';
+import '../utils/constants.dart';
 import 'package:geolocator/geolocator.dart';
 
 class PointMapScreen extends StatefulWidget {
@@ -30,8 +31,9 @@ class _PointMapScreenState extends State<PointMapScreen>
   StreamSubscription? _sightingsSub;
   StreamSubscription<Position>? _positionSub;
   List<Sighting> _allSightings = [];
-  /// Fixed 100 m community radius per documentation.
-  static const double _communityRadiusM = 100.0;
+
+  /// Fixed community sighting radius, kept in sync with the shared app policy.
+  static const double _communityRadiusM = AppConstants.communityRadiusMeters;
   String? _streamErrorMessage;
 
   // Hardcoded fallback location (Manila)
@@ -174,7 +176,7 @@ class _PointMapScreenState extends State<PointMapScreen>
 
     _sightingsSub?.cancel();
     setState(() => _streamErrorMessage = null);
-    // Fetch sightings within the fixed 100 m community radius.
+    // Fetch sightings within the app's configured community radius.
     _sightingsSub = SightingFeedService()
         .sightingsNear(_userLocation!, radiusM: _communityRadiusM)
         .listen(
@@ -189,7 +191,8 @@ class _PointMapScreenState extends State<PointMapScreen>
           onError: (Object err) {
             if (mounted) {
               setState(() {
-                _streamErrorMessage = 'Could not load community sightings. Please check connection.';
+                _streamErrorMessage =
+                    'Could not load community sightings. Please check connection.';
               });
             }
           },
@@ -435,7 +438,9 @@ class _PointMapScreenState extends State<PointMapScreen>
                     CircleMarker(
                       point: _userLocation!,
                       color: const Color(0xFF2ECC71).withValues(alpha: 0.05),
-                      borderColor: const Color(0xFF2ECC71).withValues(alpha: 0.3),
+                      borderColor: const Color(
+                        0xFF2ECC71,
+                      ).withValues(alpha: 0.3),
                       borderStrokeWidth: 1.5,
                       radius: _communityRadiusM,
                       useRadiusInMeter: true,
@@ -443,7 +448,9 @@ class _PointMapScreenState extends State<PointMapScreen>
                     CircleMarker(
                       point: _userLocation!,
                       color: const Color(0xFF2ECC71).withValues(alpha: 0.08),
-                      borderColor: const Color(0xFF2ECC71).withValues(alpha: 0.4),
+                      borderColor: const Color(
+                        0xFF2ECC71,
+                      ).withValues(alpha: 0.4),
                       borderStrokeWidth: 1.5,
                       radius: 50.0,
                       useRadiusInMeter: true,
@@ -465,7 +472,9 @@ class _PointMapScreenState extends State<PointMapScreen>
                           border: Border.all(color: Colors.white, width: 2),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF3498DB).withValues(alpha: 0.5),
+                              color: const Color(
+                                0xFF3498DB,
+                              ).withValues(alpha: 0.5),
                               blurRadius: 8,
                               spreadRadius: 2,
                             ),
@@ -569,7 +578,10 @@ class _PointMapScreenState extends State<PointMapScreen>
                     if (_isManuallyPinned)
                       Container(
                         margin: const EdgeInsets.only(top: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.95),
                           borderRadius: BorderRadius.circular(20),
@@ -585,7 +597,11 @@ class _PointMapScreenState extends State<PointMapScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.pin_drop, size: 14, color: Colors.orange),
+                            const Icon(
+                              Icons.pin_drop,
+                              size: 14,
+                              color: Colors.orange,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               'Pinned manually',
@@ -617,8 +633,15 @@ class _PointMapScreenState extends State<PointMapScreen>
                     // Approximate Location Warning
                     if (_isApproximateAccuracy && !_isManuallyPinned)
                       Container(
-                        margin: const EdgeInsets.only(top: 8, left: 20, right: 20),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        margin: const EdgeInsets.only(
+                          top: 8,
+                          left: 20,
+                          right: 20,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.blue.shade50.withValues(alpha: 0.95),
                           borderRadius: BorderRadius.circular(12),
@@ -627,12 +650,19 @@ class _PointMapScreenState extends State<PointMapScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.info_outline, size: 14, color: Colors.blue.shade700),
+                            Icon(
+                              Icons.info_outline,
+                              size: 14,
+                              color: Colors.blue.shade700,
+                            ),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 'Approximate location active. Tap map to pinpoint exact spot.',
-                                style: TextStyle(fontSize: 11, color: Colors.blue.shade900),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.blue.shade900,
+                                ),
                               ),
                             ),
                           ],
@@ -642,8 +672,15 @@ class _PointMapScreenState extends State<PointMapScreen>
                     // Stream Error Message Banner
                     if (_streamErrorMessage != null)
                       Container(
-                        margin: const EdgeInsets.only(top: 8, left: 20, right: 20),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        margin: const EdgeInsets.only(
+                          top: 8,
+                          left: 20,
+                          right: 20,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.amber.shade100,
                           borderRadius: BorderRadius.circular(10),
@@ -652,12 +689,19 @@ class _PointMapScreenState extends State<PointMapScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.warning_amber_rounded, size: 16, color: Colors.amber.shade900),
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 16,
+                              color: Colors.amber.shade900,
+                            ),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
                                 _streamErrorMessage!,
-                                style: TextStyle(fontSize: 12, color: Colors.amber.shade900),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.amber.shade900,
+                                ),
                               ),
                             ),
                           ],
@@ -690,7 +734,9 @@ class _PointMapScreenState extends State<PointMapScreen>
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Icon(
-                          _isManuallyPinned ? Icons.gps_not_fixed : Icons.my_location,
+                          _isManuallyPinned
+                              ? Icons.gps_not_fixed
+                              : Icons.my_location,
                           color: const Color(0xFF3498DB),
                         ),
                 ),

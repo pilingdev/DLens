@@ -15,10 +15,16 @@ class HistoryNotifier extends StateNotifier<List<ScanRecord>> {
     state = List.unmodifiable(HistoryService().records);
   }
 
+  /// Removes a record by [id] and refreshes observable state.
+  Future<void> deleteRecord(String id) async {
+    await HistoryService().deleteRecord(id);
+    state = List.unmodifiable(HistoryService().records);
+  }
+
   /// Clears all records and refreshes observable state.
   Future<void> clearHistory() async {
     await HistoryService().clearHistory();
-    state = const [];
+    state = List.unmodifiable(HistoryService().records);
   }
 
   /// Call after [HistoryService.init()] to load persisted records on startup.
@@ -30,6 +36,7 @@ class HistoryNotifier extends StateNotifier<List<ScanRecord>> {
 // ─── Provider ────────────────────────────────────────────────────────────────
 
 /// Global provider – exposes the current list of [ScanRecord]s reactively.
-final historyProvider = StateNotifierProvider<HistoryNotifier, List<ScanRecord>>(
-  (ref) => HistoryNotifier(),
-);
+final historyProvider =
+    StateNotifierProvider<HistoryNotifier, List<ScanRecord>>(
+      (ref) => HistoryNotifier(),
+    );

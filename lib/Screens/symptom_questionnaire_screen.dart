@@ -26,20 +26,39 @@ class SymptomQuestionnaireScreen extends StatefulWidget {
 
 class _SymptomTile {
   final Symptom symptom;
-  final String title;
-  final String subtitle;
   final IconData icon;
+
   /// If true, this symptom absorbs a former WHO warning sign and gets
   /// a subtle danger accent in the UI.
   final bool isDanger;
 
   const _SymptomTile({
     required this.symptom,
-    required this.title,
-    required this.subtitle,
     required this.icon,
     this.isDanger = false,
   });
+
+  String title(AppLocalizations loc) => switch (symptom) {
+    Symptom.highFever => loc.symptomHighFever,
+    Symptom.severeHeadache => loc.symptomSevereHeadache,
+    Symptom.retroOrbitalPain => loc.symptomEyePain,
+    Symptom.severeJointMusclePain => loc.symptomJointPain,
+    Symptom.skinRashBleeding => loc.symptomSkinRash,
+    Symptom.vomitingNausea => loc.symptomNausea,
+    Symptom.fatigueLethargic => loc.symptomFatigue,
+    Symptom.abdominalPain => loc.symptomAbdominalPain,
+  };
+
+  String subtitle(AppLocalizations loc) => switch (symptom) {
+    Symptom.highFever => loc.symptomHighFeverSub,
+    Symptom.severeHeadache => loc.symptomSevereHeadacheSub,
+    Symptom.retroOrbitalPain => loc.symptomEyePainSub,
+    Symptom.severeJointMusclePain => loc.symptomJointPainSub,
+    Symptom.skinRashBleeding => loc.symptomSkinRashSub,
+    Symptom.vomitingNausea => loc.symptomNauseaSub,
+    Symptom.fatigueLethargic => loc.symptomFatigueSub,
+    Symptom.abdominalPain => loc.symptomAbdominalPainSub,
+  };
 }
 
 class _SymptomQuestionnaireScreenState
@@ -50,55 +69,30 @@ class _SymptomQuestionnaireScreenState
 
   // Unified 8-symptom tiles (danger items marked for accent dot)
   static const List<_SymptomTile> _symptomTiles = [
-    _SymptomTile(
-      symptom: Symptom.highFever,
-      title: 'High fever',
-      subtitle: 'Sudden onset above 38.5\u00b0C',
-      icon: Icons.thermostat,
-    ),
-    _SymptomTile(
-      symptom: Symptom.severeHeadache,
-      title: 'Severe headache',
-      subtitle: 'Intense pain across forehead',
-      icon: Icons.psychology_alt,
-    ),
-    _SymptomTile(
-      symptom: Symptom.retroOrbitalPain,
-      title: 'Eye pain',
-      subtitle: 'Pain behind the eyes',
-      icon: Icons.visibility,
-    ),
+    _SymptomTile(symptom: Symptom.highFever, icon: Icons.thermostat),
+    _SymptomTile(symptom: Symptom.severeHeadache, icon: Icons.psychology_alt),
+    _SymptomTile(symptom: Symptom.retroOrbitalPain, icon: Icons.visibility),
     _SymptomTile(
       symptom: Symptom.severeJointMusclePain,
-      title: 'Joint/muscle pain',
-      subtitle: 'Severe \u201cbone-breaking\u201d pain',
       icon: Icons.fitness_center,
     ),
     _SymptomTile(
       symptom: Symptom.skinRashBleeding,
-      title: 'Skin rash or bleeding',
-      subtitle: 'Red spots, bleeding gums, or nosebleed',
       icon: Icons.bloodtype,
       isDanger: true,
     ),
     _SymptomTile(
       symptom: Symptom.vomitingNausea,
-      title: 'Vomiting or nausea',
-      subtitle: 'Persistent vomiting or queasiness',
       icon: Icons.sick,
       isDanger: true,
     ),
     _SymptomTile(
       symptom: Symptom.fatigueLethargic,
-      title: 'Fatigue or restlessness',
-      subtitle: 'Extreme weakness, lethargy, or agitation',
       icon: Icons.battery_1_bar,
       isDanger: true,
     ),
     _SymptomTile(
       symptom: Symptom.abdominalPain,
-      title: 'Abdominal pain',
-      subtitle: 'Intense stomach pain or tenderness',
       icon: Icons.warning_amber_rounded,
       isDanger: true,
     ),
@@ -255,8 +249,7 @@ class _BittenQuestionView extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child:
-                        Text(AppLocalizations.of(context)!.startAssessment),
+                    child: Text(AppLocalizations.of(context)!.startAssessment),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -350,11 +343,13 @@ class _ChecklistView extends StatelessWidget {
                   icon: Icons.checklist,
                 ),
                 const SizedBox(height: 4),
-                ...symptomTiles.map((tile) => _SymptomCard(
-                      tile: tile,
-                      isSelected: selected.contains(tile.symptom),
-                      onTap: () => onToggleSymptom(tile.symptom),
-                    )),
+                ...symptomTiles.map(
+                  (tile) => _SymptomCard(
+                    tile: tile,
+                    isSelected: selected.contains(tile.symptom),
+                    onTap: () => onToggleSymptom(tile.symptom),
+                  ),
+                ),
 
                 // ── No symptoms tile ──────────────────────────────────────
                 _NoSymptomsTile(
@@ -449,6 +444,7 @@ class _SymptomCard extends StatelessWidget {
   Widget build(BuildContext context) {
     const Color accent = Color(0xFF2ECC71);
     const Color dangerAccent = Color(0xFFE74C3C);
+    final loc = AppLocalizations.of(context)!;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -459,8 +455,7 @@ class _SymptomCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(8),
           child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
@@ -492,7 +487,7 @@ class _SymptomCard extends StatelessWidget {
                       Row(
                         children: [
                           Text(
-                            tile.title,
+                            tile.title(loc),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -514,7 +509,7 @@ class _SymptomCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        tile.subtitle,
+                        tile.subtitle(loc),
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade500,
@@ -527,12 +522,9 @@ class _SymptomCard extends StatelessWidget {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color:
-                        isSelected ? accent : Colors.transparent,
+                    color: isSelected ? accent : Colors.transparent,
                     border: Border.all(
-                      color: isSelected
-                          ? accent
-                          : Colors.grey.shade300,
+                      color: isSelected ? accent : Colors.grey.shade300,
                       width: 2,
                     ),
                   ),
@@ -540,8 +532,7 @@ class _SymptomCard extends StatelessWidget {
                   child: Icon(
                     Icons.check,
                     size: 14,
-                    color:
-                        isSelected ? Colors.white : Colors.transparent,
+                    color: isSelected ? Colors.white : Colors.transparent,
                   ),
                 ),
               ],
@@ -570,8 +561,7 @@ class _NoSymptomsTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             child: Row(
               children: [
                 Container(

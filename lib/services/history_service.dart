@@ -7,10 +7,18 @@ import '../models/scan_record.dart';
 class HistoryService {
   static final HistoryService _instance = HistoryService._internal();
   factory HistoryService() => _instance;
-  HistoryService._internal();
+  HistoryService._internal()
+    : _getDocumentsDirectory = getApplicationDocumentsDirectory;
+
+  HistoryService.forTesting({
+    required Box historyBox,
+    required Future<Directory> Function() getDocumentsDirectory,
+  }) : _historyBox = historyBox,
+       _getDocumentsDirectory = getDocumentsDirectory;
 
   final List<ScanRecord> _records = [];
   Box? _historyBox;
+  final Future<Directory> Function() _getDocumentsDirectory;
   static const int _maxRecords = 12;
 
   List<ScanRecord> get records => List.unmodifiable(_records);
@@ -39,7 +47,7 @@ class HistoryService {
     File? savedImage;
     if (record.imageFile != null && await record.imageFile!.exists()) {
       try {
-        final directory = await getApplicationDocumentsDirectory();
+        final directory = await _getDocumentsDirectory();
         final ext = record.imageFile!.path.split('.').last;
         final newPath = '${directory.path}/scan_${record.id}.$ext';
         savedImage = await record.imageFile!.copy(newPath);

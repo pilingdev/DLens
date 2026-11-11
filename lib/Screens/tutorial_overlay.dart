@@ -52,8 +52,8 @@ class TutorialOverlay extends StatefulWidget {
   /// GlobalKey attached to the bottom NavigationBar.
   final GlobalKey navBarKey;
 
-  /// GlobalKey attached to the replay-tutorial FAB.
-  final GlobalKey fabKey;
+  /// GlobalKey attached to the Settings control used to replay the tutorial.
+  final GlobalKey settingsKey;
 
   /// Called when the tutorial is dismissed (completed or skipped).
   final VoidCallback onDismiss;
@@ -63,7 +63,7 @@ class TutorialOverlay extends StatefulWidget {
     required this.scanKey,
     required this.uploadKey,
     required this.navBarKey,
-    required this.fabKey,
+    required this.settingsKey,
     required this.onDismiss,
   });
 
@@ -182,12 +182,12 @@ class _TutorialOverlayState extends State<TutorialOverlay>
         tipIcon: Icons.menu_book_rounded,
       ),
 
-      // ── Replay FAB ────────────────────────────────────────────────────────
+      // ── Replay Tutorial from Settings ─────────────────────────────────────
       _TutorialStep(
         title: loc.tutorialReplayTitle,
         description: loc.tutorialReplayDesc,
         icon: Icons.school_outlined,
-        targetKey: widget.fabKey,
+        targetKey: widget.settingsKey,
         accentColor: const Color(0xFF2ECC71),
       ),
     ];
@@ -335,7 +335,7 @@ class _TutorialOverlayState extends State<TutorialOverlay>
       child: _AnimatedCard(
         stepIndex: _currentStep,
         accentColor: step.accentColor ?? const Color(0xFF2ECC71),
-        child: _buildCardContent(step, isLastStep, compact: false),
+        child: _buildCardContent(step, isLastStep),
       ),
     );
   }
@@ -357,7 +357,7 @@ class _TutorialOverlayState extends State<TutorialOverlay>
               child: _AnimatedCard(
                 stepIndex: _currentStep,
                 accentColor: accent,
-                child: _buildCardContent(step, isLastStep, compact: false),
+                child: _buildCardContent(step, isLastStep),
               ),
             ),
           ),
@@ -369,11 +369,7 @@ class _TutorialOverlayState extends State<TutorialOverlay>
   // ─────────────────────────────────────────────────────────────────────────
   // Shared card content
   // ─────────────────────────────────────────────────────────────────────────
-  Widget _buildCardContent(
-    _TutorialStep step,
-    bool isLastStep, {
-    required bool compact,
-  }) {
+  Widget _buildCardContent(_TutorialStep step, bool isLastStep) {
     final accent = step.accentColor ?? const Color(0xFF2ECC71);
 
     return Column(
