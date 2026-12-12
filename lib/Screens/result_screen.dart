@@ -10,7 +10,6 @@ import '../models/prediction_result.dart';
 import '../models/scan_record.dart';
 import '../providers/history_provider.dart';
 import '../services/connectivity_service.dart';
-import '../services/history_service.dart';
 import '../services/location_service.dart';
 import '../services/sighting_upload_service.dart';
 import '../services/upload_queue_service.dart';
@@ -18,7 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'symptom_questionnaire_screen.dart';
 
-class ResultScreen extends StatefulWidget {
+class ResultScreen extends ConsumerStatefulWidget {
   final String result; // "positive" or "negative"
   final double confidence; // 0.0 to 1.0
   final String sampleType; // e.g., "Blood Sample"
@@ -40,7 +39,7 @@ class ResultScreen extends StatefulWidget {
     super.key,
     this.result = "negative",
     this.confidence = 0.0,
-    this.sampleType = "Mosquito Photo",
+    required this.sampleType,
     required this.mosquitoType,
     required this.testDate,
     this.imagePath,
@@ -53,10 +52,10 @@ class ResultScreen extends StatefulWidget {
   });
 
   @override
-  State<ResultScreen> createState() => _ResultScreenState();
+  ConsumerState<ResultScreen> createState() => _ResultScreenState();
 }
 
-class _ResultScreenState extends State<ResultScreen> {
+class _ResultScreenState extends ConsumerState<ResultScreen> {
   static const Color _blue = Color(0xFF3498DB);
   Uint8List? _displayBytes;
 
@@ -66,8 +65,6 @@ class _ResultScreenState extends State<ResultScreen> {
   bool _isRecording = false;
   bool _isSharing = false;
 
-  // Current saved scan count (read from HistoryService)
-  int _savedScanCount = 0;
   static const int _maxScans = 12;
 
   // Prefetched GPS position at screen entry/capture time
@@ -135,9 +132,8 @@ class _ResultScreenState extends State<ResultScreen> {
     setState(() => _isRecording = true);
 
     try {
-      final container = ProviderScope.containerOf(context, listen: false);
       final normalized = widget.result.toLowerCase();
-      final isPositive = normalized == 'positive';
+      final isPositive = normalized == 'positive' || _hasAnyDengueVector;
 
       // 1. Get GPS for the local record (prefer captured position at scan time)
       final pos =
@@ -151,6 +147,7 @@ class _ResultScreenState extends State<ResultScreen> {
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         mosquitoType: widget.mosquitoType,
         result: isPositive ? 'Dengue vector' : 'Not a dengue vector',
+        isPositive: isPositive,
         confidence: widget.confidence,
         date: widget.testDate,
         imageFile: widget.imagePath,
@@ -162,7 +159,7 @@ class _ResultScreenState extends State<ResultScreen> {
         imageHeight: widget.imageSize?.height,
       );
 
-      await container.read(historyProvider.notifier).addRecord(record);
+      await ref.read(historyProvider.notifier).addRecord(record);
 
       if (mounted) {
         setState(() => _isRecorded = true);
@@ -307,8 +304,6 @@ class _ResultScreenState extends State<ResultScreen> {
     if (_capturedPosition == null) {
       _fetchCaptureLocation();
     }
-    // Read current saved scan count from HistoryService
-    _savedScanCount = HistoryService().records.length;
     // Show bottom sheet if any dengue carrier detected, or alert if no mosquito
     // Suppress when opened from history
     if (!widget.isFromHistory) {
@@ -370,15 +365,32 @@ class _ResultScreenState extends State<ResultScreen> {
     );
   }
 
+  Widget _buildImageFile({required BoxFit fit}) {
+    return Image.file(
+      widget.imagePath!,
+      fit: fit,
+      errorBuilder: (_, _, _) => Container(
+        color: Colors.grey.shade200,
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.broken_image_outlined,
+          size: 64,
+          color: Colors.grey.shade400,
+        ),
+      ),
+    );
+  }
+
   Widget _buildImageWithOverlay(Color resultColor) {
     final overlay = _overlayDetections;
     final imageSize = widget.imageSize;
 
     if (imageSize == null || overlay.isEmpty) {
-      return Image.file(
-        widget.imagePath!,
-        width: double.infinity,
-        fit: BoxFit.contain,
+      return AspectRatio(
+        aspectRatio: imageSize != null && imageSize.height > 0
+            ? imageSize.width / imageSize.height
+            : 4 / 3,
+        child: _buildImageFile(fit: BoxFit.contain),
       );
     }
 
@@ -388,9 +400,13 @@ class _ResultScreenState extends State<ResultScreen> {
         fit: StackFit.expand,
         children: [
           if (_displayBytes != null)
-            Image.memory(_displayBytes!, fit: BoxFit.cover)
+            Image.memory(
+              _displayBytes!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _buildImageFile(fit: BoxFit.cover),
+            )
           else
-            Image.file(widget.imagePath!, fit: BoxFit.cover),
+            _buildImageFile(fit: BoxFit.cover),
           CustomPaint(
             painter: DetectionOverlayPainter(
               detections: overlay,
@@ -517,7 +533,7 @@ class _ResultScreenState extends State<ResultScreen> {
 
   /// Builds the overall risk banner shown at the very top of the results section.
   Widget _buildOverallBanner() {
-    final loc = AppLocalizations.of(context);
+    final loc = AppLocalizations.of(context)!;
     final detections = _overlayDetections;
     final hasAegypti = detections.any((d) => d.riskLevel == 'high');
     final hasAlbopictus = detections.any((d) => d.riskLevel == 'moderate');
@@ -545,15 +561,15 @@ class _ResultScreenState extends State<ResultScreen> {
             ? detections.length
             : (hasNamedMosquito ? 1 : 0));
     final countLabel = count == 1
-        ? (loc?.mosquitoDetected ?? '1 Mosquito Detected')
-        : (loc?.mosquitoesDetected(count) ?? '$count Mosquitoes Detected');
+        ? loc.mosquitoDetected
+        : loc.mosquitoesDetected(count);
     final riskLabel = hasAegypti
-        ? (loc?.highRiskBanner ?? 'HIGH RISK — Dengue Vector Detected')
+        ? loc.highRiskBanner
         : hasAlbopictus
-        ? (loc?.moderateRiskBanner ?? 'MODERATE RISK — Dengue Vector Detected')
+        ? loc.moderateRiskBanner
         : count > 0
-        ? (loc?.notADengueVector ?? 'Not a Dengue Vector')
-        : (loc?.noMosquitoDetected ?? 'No Mosquito Detected');
+        ? loc.notADengueVector
+        : loc.noMosquitoDetected;
 
     return Container(
       width: double.infinity,
@@ -614,7 +630,7 @@ class _ResultScreenState extends State<ResultScreen> {
 
   /// Builds an individual detection card for a single [Detection].
   Widget _buildDetectionCard(Detection detection, int index) {
-    final loc = AppLocalizations.of(context);
+    final loc = AppLocalizations.of(context)!;
     final risk = detection.riskLevel; // 'high', 'moderate', or 'none'
     final Color color = risk == 'high'
         ? const Color(0xFFC62828)
@@ -622,15 +638,15 @@ class _ResultScreenState extends State<ResultScreen> {
         ? const Color(0xFFF57F17)
         : const Color(0xFF2E7D32);
     final String riskBadge = risk == 'high'
-        ? (loc?.highRisk ?? 'HIGH RISK')
+        ? loc.highRisk
         : risk == 'moderate'
-        ? (loc?.moderateRisk ?? 'MODERATE RISK')
-        : (loc?.notAVector ?? 'NOT A VECTOR');
+        ? loc.moderateRisk
+        : loc.notAVector;
     final String subLabel = risk == 'high'
-        ? (loc?.dengueVectorHighRisk ?? 'Dengue Vector — High Risk')
+        ? loc.dengueVectorHighRisk
         : risk == 'moderate'
-        ? (loc?.dengueVectorModerateRisk ?? 'Dengue Vector — Moderate Risk')
-        : (loc?.notADengueVector ?? 'Not a Dengue Vector');
+        ? loc.dengueVectorModerateRisk
+        : loc.notADengueVector;
     final confidencePct = (detection.confidence * 100).toStringAsFixed(1);
 
     return Card(
@@ -740,38 +756,37 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 
   /// Builds the recommendation text based on all detections.
-  String _buildRecommendationText() {
+  String _buildRecommendationText(AppLocalizations loc) {
     final detections = _overlayDetections;
     if (detections.isEmpty) {
-      return 'No mosquito was detected in this image. '
-          'If you believe a mosquito is present, try taking a clearer photo. '
-          'If symptoms persist, please consult a healthcare professional.';
+      return loc.recommendationNoMosquito;
     }
-    final hasDengue = _hasAnyDengueVector;
-    if (hasDengue) {
-      final vectors = detections
-          .where((d) => d.isDengueVector)
-          .map((d) => d.displayName);
-      final names = vectors.toSet().join(', ');
-      return '$names ${vectors.length == 1 ? "is" : "are"} known dengue carrier${vectors.length == 1 ? "" : "s"}. '
-          'If you were bitten, please check your symptoms to assess your risk level.';
+    final vectors = detections.where((d) => d.isDengueVector).toList();
+    if (vectors.isNotEmpty) {
+      final names = vectors.map((d) => d.displayName).toSet().join(', ');
+      return vectors.length == 1
+          ? loc.recommendationDengueSingle(names)
+          : loc.recommendationDengueMultiple(names);
     }
     final names = detections.map((d) => d.displayName).toSet().join(', ');
-    return '$names ${detections.length == 1 ? "is" : "are"} not known carrier${detections.length == 1 ? "" : "s"} of the dengue virus. '
-        'However, if symptoms persist, please consult with a healthcare professional.';
+    return detections.length == 1
+        ? loc.recommendationNonVectorSingle(names)
+        : loc.recommendationNonVectorMultiple(names);
   }
 
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations.of(context);
+    final loc = AppLocalizations.of(context)!;
     final detections = _overlayDetections;
-    final isPositive = _hasAnyDengueVector;
+    final isPositive =
+        widget.result.toLowerCase() == 'positive' || _hasAnyDengueVector;
+    final savedScanCount = ref.watch(historyProvider).length;
     final resultColor = isPositive
         ? const Color(0xFFC62828)
         : const Color(0xFF2E7D32);
     final resultMessage = isPositive
-        ? 'Dengue vector'
-        : (loc?.notADengueVector ?? 'Not a dengue vector');
+        ? loc.dengueVectorLabel
+        : loc.notADengueVector;
 
     return SafeArea(
       child: Scaffold(
@@ -801,9 +816,8 @@ class _ResultScreenState extends State<ResultScreen> {
                     if (detections.isNotEmpty) ...[
                       Text(
                         detections.length == 1
-                            ? (loc?.detectionResult ?? 'Detection Result')
-                            : (loc?.detectionResults(detections.length) ??
-                                  'Detection Results (${detections.length})'),
+                            ? loc.detectionResult
+                            : loc.detectionResults(detections.length),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -816,8 +830,9 @@ class _ResultScreenState extends State<ResultScreen> {
                       const SizedBox(height: 20),
                     ],
 
-                    // ── Detection Details (dengue vector only) ───────────────
-                    if (isPositive) ...[
+                    // ── Detection Details (all identified mosquitoes) ────────
+                    if (detections.isNotEmpty ||
+                        (widget.savedDetectionCount ?? 0) > 0) ...[
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -825,38 +840,38 @@ class _ResultScreenState extends State<ResultScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                loc?.detectionDetails ?? 'Detection Details',
+                                loc.detectionDetails,
                                 style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 16),
                               _DetailRow(
-                                label: loc?.sampleType ?? 'Sample Type',
+                                label: loc.sampleType,
                                 value: widget.sampleType,
                               ),
                               const Divider(),
                               _DetailRow(
                                 label: detections.length == 1
-                                    ? (loc?.mosquitoType ?? 'Mosquito Type')
-                                    : (loc?.primaryMosquito ??
-                                          'Primary Mosquito'),
+                                    ? loc.mosquitoType
+                                    : loc.primaryMosquito,
                                 value: widget.mosquitoType,
                               ),
                               const Divider(),
                               _DetailRow(
-                                label: loc?.detectionDate ?? 'Detection Date',
-                                value:
-                                    '${widget.testDate.day}/${widget.testDate.month}/${widget.testDate.year}',
+                                label: loc.detectionDate,
+                                value: MaterialLocalizations.of(
+                                  context,
+                                ).formatMediumDate(widget.testDate),
                               ),
                               const Divider(),
                               _DetailRow(
-                                label: loc?.result ?? 'Result',
+                                label: loc.result,
                                 value: resultMessage,
                                 valueColor: resultColor,
                               ),
                               const Divider(),
                               _DetailRow(
-                                label: loc?.confidence ?? 'Confidence',
+                                label: loc.confidence,
                                 value:
                                     '${(widget.confidence * 100).toStringAsFixed(1)}%',
                               ),
@@ -887,7 +902,7 @@ class _ResultScreenState extends State<ResultScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  loc?.recommendation ?? 'Recommendation',
+                                  loc.recommendation,
                                   style: Theme.of(context).textTheme.titleMedium
                                       ?.copyWith(
                                         fontWeight: FontWeight.bold,
@@ -898,7 +913,7 @@ class _ResultScreenState extends State<ResultScreen> {
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              _buildRecommendationText(),
+                              _buildRecommendationText(loc),
                               style: TextStyle(
                                 fontSize: 14,
                                 height: 1.5,
@@ -919,7 +934,7 @@ class _ResultScreenState extends State<ResultScreen> {
                           Navigator.pop(context);
                         },
                         icon: const Icon(Icons.home),
-                        label: Text(loc?.backToHomeBtn ?? 'Back to Home'),
+                        label: Text(loc.backToHomeBtn),
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           backgroundColor: const Color(0xFF2ECC71),
@@ -1000,7 +1015,10 @@ class _ResultScreenState extends State<ResultScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'Scan history: $_savedScanCount / $_maxScans saved',
+                                loc.scanHistoryCounter(
+                                  savedScanCount,
+                                  _maxScans,
+                                ),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -1014,11 +1032,11 @@ class _ResultScreenState extends State<ResultScreen> {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(4),
                                   child: LinearProgressIndicator(
-                                    value: _savedScanCount / _maxScans,
+                                    value: savedScanCount / _maxScans,
                                     backgroundColor: const Color(
                                       0xFF3498DB,
                                     ).withValues(alpha: 0.15),
-                                    color: _savedScanCount >= _maxScans
+                                    color: savedScanCount >= _maxScans
                                         ? const Color(0xFFF39C12)
                                         : const Color(0xFF3498DB),
                                     minHeight: 6,
@@ -1031,7 +1049,7 @@ class _ResultScreenState extends State<ResultScreen> {
                         const SizedBox(height: 8),
 
                         // FIFO warning — only when at max capacity
-                        if (_savedScanCount >= _maxScans) ...[
+                        if (savedScanCount >= _maxScans) ...[
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.all(12),
@@ -1053,11 +1071,10 @@ class _ResultScreenState extends State<ResultScreen> {
                                   size: 20,
                                 ),
                                 const SizedBox(width: 10),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
-                                    'You have 12 saved scans (maximum). '
-                                    'Saving this scan will automatically delete your oldest saved scan.',
-                                    style: TextStyle(
+                                    loc.maxScansWarning(_maxScans),
+                                    style: const TextStyle(
                                       fontSize: 12.5,
                                       height: 1.4,
                                       color: Color(0xFF7D5A00),

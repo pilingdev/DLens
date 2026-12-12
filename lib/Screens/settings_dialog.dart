@@ -2,6 +2,7 @@ import 'package:DengueLens/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import '../providers/history_provider.dart';
 import '../providers/locale_provider.dart';
 import '../services/tutorial_service.dart';
 
@@ -108,6 +109,62 @@ class SettingsDialog extends ConsumerWidget {
               TutorialService().resetTutorial();
               Navigator.pop(context);
               onReplayTutorial?.call();
+            },
+          ),
+          const Divider(height: 8),
+
+          // ── Clear History ────────────────────────────────────────────────
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              Icons.delete_sweep_outlined,
+              color: Colors.redAccent,
+              size: 22,
+            ),
+            title: Text(loc.clearHistory, style: const TextStyle(fontSize: 15)),
+            subtitle: Text(
+              loc.clearHistoryDesc,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  title: Text(loc.clearHistoryConfirmTitle),
+                  content: Text(
+                    loc.clearHistoryConfirmDesc,
+                    style: const TextStyle(fontSize: 14, height: 1.5),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(
+                        loc.cancel,
+                        style: TextStyle(color: Colors.grey[600]),
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE74C3C),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: Text(loc.clearHistory),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
+              await ref.read(historyProvider.notifier).clearHistory();
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              Navigator.pop(context);
+              messenger.showSnackBar(
+                SnackBar(content: Text(loc.historyCleared)),
+              );
             },
           ),
           const Divider(height: 8),

@@ -197,6 +197,7 @@ class TfliteService {
   late Interpreter _interpreter;
   late List<String> _labels;
   bool _initialized = false;
+  Future<void>? _initFuture;
 
   // ── Output tensor layout ──────────────────────────────────────────────
   late bool
@@ -215,7 +216,7 @@ class TfliteService {
   // ─── init() ─────────────────────────────────────────────────────────────
   /// Loads the TFLite model. Throws if the asset is missing.
   ///
-  /// 1. Loads `Model/yolo.tflite`.
+  /// 1. Loads `Model/USEDMODEL/best.tflite`.
   /// 2. Calls `allocateTensors()` once, with the model's native shape (no
   ///    resize) — allocating a second time at run() time is what corrupts
   ///    internal constant tensors, so [predict] must always feed a buffer
@@ -225,9 +226,14 @@ class TfliteService {
   ///    warning if not — this build no longer supports quantized I/O).
   /// 5. Loads labels and detects output layout (anchor-major vs
   ///    channel-major).
-  Future<void> init() async {
-    if (_initialized) return;
+  Future<void> init() {
+    if (_initialized) return Future<void>.value();
+    return _initFuture ??= _initModel().whenComplete(() {
+      _initFuture = null;
+    });
+  }
 
+  Future<void> _initModel() async {
     // ── 1. Load model ──────────────────────────────────────────────────
     final data = await rootBundle.load(AppConstants.modelPath);
     final modelBytes = data.buffer.asUint8List(
@@ -351,7 +357,11 @@ class TfliteService {
   /// 4. Decode YOLO boxes → main thread
   /// 5. NMS → background [Isolate] (when >30 candidates)
   Future<PredictionResult> predict(File imageFile) async {
-    assert(_initialized, 'Call TfliteService.init() before predict()');
+    // `assert` is stripped from release builds, so lazily initialize here as a
+    // hard guard rather than letting a null interpreter crash later.
+    if (!_initialized) {
+      await init();
+    }
 
     // ── Step 1: Background preprocessing ─────────────────────────────────
     final bytes = await imageFile.readAsBytes();
@@ -425,24 +435,15 @@ class TfliteService {
         numLabelClasses > 0 && numChannels == 5 + numLabelClasses;
     final int classOffset = hasObjectness ? 5 : 4;
     final int yoloClasses = numChannels - classOffset;
-    const double confidenceThreshold = 0.55;
+    const double confidenceThreshold = AppConstants.defaultConfidenceThreshold;
 
-    // ── Raw output diagnostic (first 5 anchors) ────────────────────────
-    // Remove or comment this block after confirming scores look correct.
+    // ── Raw output diagnostic ──────────────────────────────────────────
     debugPrint(
       'TfliteService [DECODE] '
       'numChannels=$numChannels, numAnchors=$numAnchors, '
       'hasObjectness=$hasObjectness, classOffset=$classOffset, '
       'yoloClasses=$yoloClasses',
     );
-    for (int dbgA = 0; dbgA < math.min(5, numAnchors); dbgA++) {
-      final rawVals = List.generate(
-        numChannels,
-        (c) => _readOutput(output, c, dbgA).toStringAsFixed(4),
-      );
-      debugPrint('TfliteService [anchor $dbgA raw]: $rawVals');
-    }
-
     final double imgW = prep.imgW.toDouble();
     final double imgH = prep.imgH.toDouble();
 
@@ -505,7 +506,7 @@ class TfliteService {
     // ── Step 5: Per-class NMS ─────────────────────────────────────────────
     rawBoxes.sort((a, b) => b[4].compareTo(a[4])); // sort by confidence desc
 
-    const double nmsIouThreshold = 0.35;
+    const double nmsIouThreshold = AppConstants.nmsIouThreshold;
     final List<int> keptIndices = [];
 
     // Group raw-box indices by class.
@@ -559,6 +560,19 @@ class TfliteService {
       detections: finalDetections,
       imageSize: Size(imgW, imgH),
     );
+  }
+
+  /// Releases the native TFLite interpreter. Safe to call more than once;
+  /// [predict] will lazily re-initialize if used again afterwards.
+  void dispose() {
+    if (!_initialized) return;
+    try {
+      _interpreter.close();
+    } catch (e) {
+      debugPrint('TfliteService: error closing interpreter: $e');
+    } finally {
+      _initialized = false;
+    }
   }
 
   List<String> get labels => List.unmodifiable(_labels);

@@ -35,11 +35,16 @@ class UploadQueueService {
   }) : _queueBox = queueBox,
        _deadLetterBox = deadLetterBox,
        _rateLimitBox = rateLimitBox,
-       _hasInternetAccess = hasInternetAccess;
+       _hasInternetAccess = hasInternetAccess {
+    _deadLetterCount.value = _deadLetterBox.length;
+  }
 
   static const String _boxName = 'upload_queue';
   static const String _deadLetterBoxName = 'dead_letter_queue';
   static const String _rateLimitBoxName = 'upload_rate_limit';
+  static const Duration _maxSightingAge = Duration(
+    hours: AppConstants.sightingMaxAgeHours,
+  );
 
   late Box _queueBox;
   late Box _deadLetterBox;
@@ -49,10 +54,13 @@ class UploadQueueService {
   bool _isDraining = false;
   final Future<bool> Function() _hasInternetAccess;
 
+  final ValueNotifier<int> _deadLetterCount = ValueNotifier<int>(0);
+
   Future<void> init() async {
     _queueBox = await Hive.openBox(_boxName);
     _deadLetterBox = await Hive.openBox(_deadLetterBoxName);
     _rateLimitBox = await Hive.openBox(_rateLimitBoxName);
+    _deadLetterCount.value = _deadLetterBox.length;
 
     // Start background drain timer (every 30 seconds)
     _drainTimer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -119,7 +127,8 @@ class UploadQueueService {
       return EnqueueResult.duplicate;
     }
 
-    // Per-device daily rate limit
+    // Per-device daily rate limit. This only counts successful uploads, so
+    // queued-but-not-yet-uploaded sightings do not consume the cap.
     if (_isDailyLimitReached()) {
       debugPrint(
         'Daily upload limit reached (${AppConstants.maxDailySightingUploads}/day). Rejecting enqueue.',
@@ -138,7 +147,6 @@ class UploadQueueService {
     };
 
     await _queueBox.put(key, item);
-    _incrementDailyCount();
     debugPrint('Sighting enqueued successfully: $key');
 
     // Trigger immediate drain
@@ -160,8 +168,9 @@ class UploadQueueService {
     return count >= AppConstants.maxDailySightingUploads;
   }
 
-  /// Bumps today's upload counter by one, resetting if the calendar day changed.
-  void _incrementDailyCount() {
+  /// Bumps today's upload counter after successful uploads only,
+  /// resetting if the calendar day changed.
+  Future<void> _incrementDailyCount({int by = 1}) async {
     final String today = DateTime.now().toIso8601String().substring(0, 10);
     final String? storedDate = _rateLimitBox.get('date') as String?;
 
@@ -169,8 +178,8 @@ class UploadQueueService {
     if (storedDate == today) {
       count = (_rateLimitBox.get('count') as int?) ?? 0;
     }
-    _rateLimitBox.put('date', today);
-    _rateLimitBox.put('count', count + 1);
+    await _rateLimitBox.put('date', today);
+    await _rateLimitBox.put('count', count + by);
   }
 
   /// How many uploads remain for today.
@@ -191,29 +200,64 @@ class UploadQueueService {
 
     try {
       final now = DateTime.now();
+      final cutoff = now.subtract(_maxSightingAge);
 
-      // Get up to 10 items that are ready to be retried
-      final itemsToProcess = <String, Map<dynamic, dynamic>>{};
-      for (var key in _queueBox.keys) {
-        final item = _queueBox.get(key) as Map<dynamic, dynamic>;
-        final nextRetryTime = DateTime.parse(item['nextRetryTime'] as String);
+      // Get up to 10 items that are ready to be retried.
+      final itemsToProcess = <String, Map<String, dynamic>>{};
+      for (final rawKey in _queueBox.keys) {
+        final raw = _queueBox.get(rawKey);
+        if (raw is! Map) continue;
 
-        if (now.isAfter(nextRetryTime) || now.isAtSameMomentAs(nextRetryTime)) {
-          itemsToProcess[key as String] = item;
-          if (itemsToProcess.length >= 10) break;
+        final item = Map<String, dynamic>.from(raw);
+        final rawNextRetry = item['nextRetryTime'];
+        final nextRetryTime = rawNextRetry is String
+            ? DateTime.tryParse(rawNextRetry)
+            : null;
+        if (nextRetryTime != null && now.isBefore(nextRetryTime)) {
+          continue;
         }
+
+        itemsToProcess[rawKey.toString()] = item;
+        if (itemsToProcess.length >= 10) break;
       }
 
-      if (itemsToProcess.isEmpty) {
-        _isDraining = false;
+      if (itemsToProcess.isEmpty) return;
+
+      // ── 1. Quarantine expired items BEFORE batch.commit() ───────────────
+      // Firestore rejects timestamps older than 12h. Because a WriteBatch is
+      // atomic, one expired item would otherwise fail the whole batch and
+      // dead-letter up to 9 fresh sightings with it.
+      for (final entry in itemsToProcess.entries.toList()) {
+        final rawTimestamp = entry.value['timestamp'];
+        final timestamp = rawTimestamp is String
+            ? DateTime.tryParse(rawTimestamp)
+            : null;
+        if (timestamp == null || timestamp.isBefore(cutoff)) {
+          await _quarantine(entry.key, entry.value, 'expired');
+          itemsToProcess.remove(entry.key);
+        }
+      }
+      if (itemsToProcess.isEmpty) return;
+
+      // ── 2. Respect the remaining daily allowance ─────────────────────────
+      // Only successful uploads count toward the cap, so never send more than
+      // the remaining allowance in a single drain.
+      final remaining = remainingDailyUploads;
+      if (remaining <= 0) {
+        debugPrint('Daily upload cap reached; leaving queue for tomorrow.');
         return;
+      }
+
+      final batchItems = <String, Map<String, dynamic>>{};
+      for (final entry in itemsToProcess.entries) {
+        if (batchItems.length >= remaining) break;
+        batchItems[entry.key] = entry.value;
       }
 
       // Check internet before attempting Firestore write
       final hasInternet = await _hasInternetAccess();
       if (!hasInternet) {
         debugPrint('No internet access. Delaying queue drain.');
-        _isDraining = false;
         return;
       }
 
@@ -231,111 +275,162 @@ class UploadQueueService {
           debugPrint(
             'Auth failed during queue drain (will retry later): $authErr',
           );
-          _isDraining = false;
           return;
         }
       }
       if (user == null) {
         debugPrint('No authenticated user – skipping drain.');
-        _isDraining = false;
         return;
       }
 
       final db = FirebaseFirestore.instance;
       final batch = db.batch();
 
-      for (var entry in itemsToProcess.entries) {
-        final item = entry.value;
+      for (final entry in batchItems.entries) {
         final docRef = db.collection('sightings').doc(); // Auto-ID
-
-        batch.set(docRef, {
-          'species': item['species'],
-          'lat': item['lat'],
-          'lng': item['lng'],
-          'confidence': item['confidence'],
-          'timestamp': Timestamp.fromDate(
-            DateTime.parse(item['timestamp'] as String),
-          ),
-          'userId': user.uid,
-        });
+        batch.set(docRef, _buildPayload(entry.value, user.uid));
       }
 
       try {
         await batch.commit();
 
-        // Success: remove processed items from queue
-        for (var key in itemsToProcess.keys) {
+        // Success: remove processed items and count them toward the daily cap.
+        for (final key in batchItems.keys) {
           await _queueBox.delete(key);
         }
-        debugPrint(
-          'Successfully batched uploaded ${itemsToProcess.length} items.',
-        );
+        await _incrementDailyCount(by: batchItems.length);
+        debugPrint('Successfully batched uploaded ${batchItems.length} items.');
       } on FirebaseException catch (e) {
         debugPrint('Firestore Batch Error: ${e.code} - ${e.message}');
-        await _handleDrainError(itemsToProcess, e);
+        if (_isPermanentFirestoreError(e)) {
+          // Isolate the bad item instead of dead-lettering every fresh item.
+          await _handlePermanentBatchFailure(batchItems);
+        } else {
+          await _scheduleBatchRetry(batchItems);
+        }
       } catch (e) {
         debugPrint('Unknown Batch Error: $e');
-        await _handleDrainError(itemsToProcess, Exception(e.toString()));
+        await _scheduleBatchRetry(batchItems);
       }
     } finally {
       _isDraining = false;
     }
   }
 
-  Future<void> _handleDrainError(
-    Map<String, Map<dynamic, dynamic>> items,
-    Exception error,
-  ) async {
-    bool isPermanent = false;
+  Map<String, dynamic> _buildPayload(Map<String, dynamic> item, String userId) {
+    return {
+      'species': item['species'],
+      'lat': item['lat'],
+      'lng': item['lng'],
+      'confidence': item['confidence'],
+      'timestamp': Timestamp.fromDate(
+        DateTime.parse(item['timestamp'] as String),
+      ),
+      'userId': userId,
+    };
+  }
 
-    if (error is FirebaseException) {
-      // 429 Resource Exhausted, 503 Service Unavailable -> transient
-      if (error.code == 'permission-denied' ||
-          error.code == 'invalid-argument' ||
-          error.code == 'unauthenticated') {
-        isPermanent = true;
-      }
+  bool _isPermanentFirestoreError(FirebaseException error) {
+    // 'unauthenticated' is usually a stale/expired ID token rather than a bad
+    // sighting, so it is treated as retryable instead of being dead-lettered.
+    return error.code == 'permission-denied' ||
+        error.code == 'invalid-argument';
+  }
+
+  /// When an atomic batch fails permanently, retry one document at a time so
+  /// a single rejected sighting cannot take fresh items down with it.
+  Future<void> _handlePermanentBatchFailure(
+    Map<String, Map<String, dynamic>> items,
+  ) async {
+    final db = FirebaseFirestore.instance;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      await _scheduleBatchRetry(items);
+      return;
     }
 
-    for (var entry in items.entries) {
-      final key = entry.key;
-      final item = Map<String, dynamic>.from(entry.value);
+    final cutoff = DateTime.now().subtract(_maxSightingAge);
 
-      if (isPermanent) {
-        // Move to dead letter queue
-        debugPrint('Permanent error. Moving item $key to dead letter box.');
-        await _deadLetterBox.put(key, item);
-        await _queueBox.delete(key);
-      } else {
-        // Exponential backoff: 2s, 4s, 8s, 16s... cap at 60 s
-        int retryCount = (item['retryCount'] as int? ?? 0) + 1;
+    for (final entry in items.entries) {
+      final rawTimestamp = entry.value['timestamp'];
+      final timestamp = rawTimestamp is String
+          ? DateTime.tryParse(rawTimestamp)
+          : null;
+      if (timestamp == null || timestamp.isBefore(cutoff)) {
+        await _quarantine(entry.key, entry.value, 'expired');
+        continue;
+      }
 
-        // Max retry cap: after 5 failures move to dead-letter queue to prevent
-        // unbounded Hive storage growth on persistently-failing uploads.
-        const int maxRetries = 5;
-        if (retryCount >= maxRetries) {
-          debugPrint(
-            'Max retries reached. Moving item $key to dead letter box.',
-          );
-          await _deadLetterBox.put(key, item);
-          await _queueBox.delete(key);
-          continue;
+      try {
+        final docRef = db.collection('sightings').doc();
+        await docRef.set(_buildPayload(entry.value, user.uid));
+        await _queueBox.delete(entry.key);
+        await _incrementDailyCount();
+      } on FirebaseException catch (e) {
+        if (_isPermanentFirestoreError(e)) {
+          await _quarantine(entry.key, entry.value, 'rejected:${e.code}');
+        } else {
+          await _scheduleRetry(entry.key, entry.value);
         }
-
-        int backoffSeconds = (1 << retryCount);
-        if (backoffSeconds > 60) backoffSeconds = 60;
-
-        item['retryCount'] = retryCount;
-        item['nextRetryTime'] = DateTime.now()
-            .add(Duration(seconds: backoffSeconds))
-            .toIso8601String();
-
-        await _queueBox.put(key, item);
+      } catch (e) {
+        debugPrint('Per-item upload failed for ${entry.key}: $e');
+        await _scheduleRetry(entry.key, entry.value);
       }
     }
   }
 
+  Future<void> _scheduleBatchRetry(
+    Map<String, Map<String, dynamic>> items,
+  ) async {
+    for (final entry in items.entries) {
+      await _scheduleRetry(entry.key, entry.value);
+    }
+  }
+
+  Future<void> _scheduleRetry(String key, Map<String, dynamic> item) async {
+    final int retryCount = ((item['retryCount'] as num?)?.toInt() ?? 0) + 1;
+
+    // Max retry cap: after 5 failures move to dead-letter queue to prevent
+    // unbounded Hive storage growth on persistently-failing uploads.
+    const int maxRetries = 5;
+    if (retryCount >= maxRetries) {
+      await _quarantine(key, item, 'max-retries');
+      return;
+    }
+
+    int backoffSeconds = (1 << retryCount);
+    if (backoffSeconds > 60) backoffSeconds = 60;
+
+    item['retryCount'] = retryCount;
+    item['nextRetryTime'] = DateTime.now()
+        .add(Duration(seconds: backoffSeconds))
+        .toIso8601String();
+
+    await _queueBox.put(key, item);
+  }
+
+  /// Moves a queue item into the dead-letter box with a reason for diagnostics.
+  Future<void> _quarantine(
+    String key,
+    Map<String, dynamic> item,
+    String reason,
+  ) async {
+    debugPrint('Quarantining item $key ($reason).');
+    item['deadLetterReason'] = reason;
+    item['deadLetteredAt'] = DateTime.now().toIso8601String();
+    await _deadLetterBox.put(key, item);
+    await _queueBox.delete(key);
+    _deadLetterCount.value = _deadLetterBox.length;
+  }
+
+  /// Runs a drain immediately instead of waiting for the periodic timer.
+  @visibleForTesting
+  Future<void> drainNow() => _drainQueue();
+
   /// Number of sightings that permanently failed to upload and are sitting
   /// in the dead letter queue. Check this to surface a warning to the user.
   int get deadLetterCount => _deadLetterBox.length;
+
+  /// Listenable so the UI can show a warning as soon as an item is quarantined.
+  ValueListenable<int> get deadLetterCountListenable => _deadLetterCount;
 }

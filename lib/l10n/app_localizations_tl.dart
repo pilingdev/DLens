@@ -70,7 +70,7 @@ class AppLocalizationsTl extends AppLocalizations {
   String get analysingImage => 'Sinusuri ang larawan…';
 
   @override
-  String get runningTwoStage => 'Nagpapatakbo ng two-stage detection';
+  String get runningTwoStage => 'Nagpapatakbo ng YOLOv11 detection';
 
   @override
   String get modelNotReady =>
@@ -737,4 +737,172 @@ class AppLocalizationsTl extends AppLocalizations {
   @override
   String get emergencyCare2 =>
       'Huwag uminom ng aspirin o ibuprofen. Paracetamol lamang para sa lagnat.';
+
+  @override
+  String get disclaimerTitle => 'Mahalagang Paalala';
+
+  @override
+  String get disclaimerBody =>
+      'Gumagamit ang DengueLens ng AI para kilalanin ang mga lamok, ngunit hindi ito laging tumpak. Hindi dapat ituring na tiyak na pagkakakilanlan ang mga resulta.\n\nKung may lamok na hindi natukoy, subukang kunan muli ng larawan na may mas maliwanag na ilaw, mas malapit na anggulo, o mas malinaw na background.';
+
+  @override
+  String get disclaimerDontShowAgain => 'Naiintindihan ko, huwag nang ipakita';
+
+  @override
+  String get communitySharingUnavailable =>
+      'Hindi available ang community sharing (offline mode). Naka-save nang lokal ang mga scan at magsi-sync kapag konektado na.';
+
+  @override
+  String deadLetterBanner(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Hindi na-upload ang $count sightings at inilagay sa tabi.',
+      one: 'Hindi na-upload ang 1 sighting at inilagay sa tabi.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cameraTipsTooltip => 'Mga Tip sa Camera';
+
+  @override
+  String get newScan => 'Bagong Scan';
+
+  @override
+  String get mosquitoImage => 'Larawan ng Lamok';
+
+  @override
+  String get capturedImage => 'Nakuhang Larawan';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navHistory => 'Kasaysayan';
+
+  @override
+  String get navPointMap => 'Mapa';
+
+  @override
+  String get navRiskAssessment => 'Pagsusuri ng Panganib';
+
+  @override
+  String get navLibrary => 'Aklatan';
+
+  @override
+  String get dengueVectorLabel => 'Tagadala ng dengue';
+
+  @override
+  String scanHistoryCounter(int count, int max) {
+    return 'Kasaysayan ng scan: $count / $max ang naka-save';
+  }
+
+  @override
+  String maxScansWarning(int max) {
+    return 'Mayroon ka nang $max naka-save na scan (maximum). Kapag ini-save ang scan na ito, awtomatikong mabubura ang pinakalumang naka-save na scan.';
+  }
+
+  @override
+  String get recommendationNoMosquito =>
+      'Walang natukoy na lamok sa larawang ito. Kung sa tingin mo ay may lamok, subukang kumuha ng mas malinaw na larawan. Kung magpatuloy ang mga sintomas, kumonsulta sa isang propesyonal sa kalusugan.';
+
+  @override
+  String recommendationDengueSingle(String name) {
+    return 'Ang $name ay kilalang tagadala ng dengue. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas para malaman ang antas ng panganib.';
+  }
+
+  @override
+  String recommendationDengueMultiple(String names) {
+    return 'Ang $names ay mga kilalang tagadala ng dengue. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas para malaman ang antas ng panganib.';
+  }
+
+  @override
+  String recommendationNonVectorSingle(String name) {
+    return 'Ang $name ay hindi kilalang tagadala ng dengue virus. Gayunpaman, kung magpatuloy ang mga sintomas, kumonsulta sa isang propesyonal sa kalusugan.';
+  }
+
+  @override
+  String recommendationNonVectorMultiple(String names) {
+    return 'Ang $names ay hindi kilalang mga tagadala ng dengue virus. Gayunpaman, kung magpatuloy ang mga sintomas, kumonsulta sa isang propesyonal sa kalusugan.';
+  }
+
+  @override
+  String mapDistanceBearing(String distance, String bearing) {
+    return '${distance}m • $bearing';
+  }
+
+  @override
+  String mapMinutesAgo(int minutes) {
+    return '${minutes}m ang nakalipas';
+  }
+
+  @override
+  String mapHoursMinutesAgo(int hours, int minutes) {
+    return '${hours}h ${minutes}m ang nakalipas';
+  }
+
+  @override
+  String get pinnedManually => 'Manu-manong naka-pin';
+
+  @override
+  String get resetToGps => 'I-reset sa GPS';
+
+  @override
+  String get approximateLocationActive =>
+      'Aktibo ang tinatayang lokasyon. I-tap ang mapa para ituro ang eksaktong lugar.';
+
+  @override
+  String get mapActiveLast12h => 'Aktibo • huling 12h';
+
+  @override
+  String riskLevelBadge(String level) {
+    return '$level NA PANGANIB';
+  }
+
+  @override
+  String get clearHistory => 'Burahin ang Kasaysayan';
+
+  @override
+  String get clearHistoryDesc =>
+      'Burahin ang lahat ng naka-save na scan at larawan';
+
+  @override
+  String get clearHistoryConfirmTitle => 'Burahin ang buong kasaysayan?';
+
+  @override
+  String get clearHistoryConfirmDesc =>
+      'Permanenteng mabubura ang lahat ng naka-save na scan at ang mga larawan nito. Hindi na ito maibabalik.';
+
+  @override
+  String get historyCleared => 'Nabura ang kasaysayan ng pag-scan';
+
+  @override
+  String get bittenByVectorQuestion =>
+      'Nakagat ka ba kamakailan ng lamok na tagadala ng dengue?';
+
+  @override
+  String get bittenByVectorSubtitle =>
+      'Kabilang sa mga tagadala ng dengue ang Aedes aegypti at Aedes albopictus (mga lamok na may itim at puting marka). Ang pagsagot ng Oo ay nagdaragdag ng +2 puntos kapag may sintomas.';
+
+  @override
+  String get yesBitten => 'Oo, nakagat ako';
+
+  @override
+  String get noNotBitten => 'Hindi';
+
+  @override
+  String get biteStatusYes =>
+      'Nakagat ng tagadala ng dengue: Oo (+2 puntos kung may sintomas)';
+
+  @override
+  String get biteStatusNo => 'Nakagat ng tagadala ng dengue: Hindi';
+
+  @override
+  String get change => 'Palitan';
+
+  @override
+  String reportedVectorBiteBonusNote(int bonus) {
+    return 'Naiulat na kagat ng tagadala ng dengue: +$bonus puntos ang idinagdag sa puntuasyon.';
+  }
 }

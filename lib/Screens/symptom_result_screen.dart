@@ -13,10 +13,15 @@ class SymptomResultScreen extends StatelessWidget {
   /// Original mosquito label string (used for display only).
   final String? mosquitoType;
 
+  /// True when the user self-reported a dengue vector bite on the Risk
+  /// Assessment screen without coming from a mosquito scan.
+  final bool isSelfReportedBite;
+
   const SymptomResultScreen({
     super.key,
     required this.assessment,
     this.mosquitoType,
+    this.isSelfReportedBite = false,
   });
 
   // ── Colours ────────────────────────────────────────────────────────────────
@@ -320,7 +325,7 @@ class SymptomResultScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        '${_levelLabel(loc).toUpperCase()} RISK',
+                        loc.riskLevelBadge(_levelLabel(loc).toUpperCase()),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -337,10 +342,12 @@ class SymptomResultScreen extends StatelessWidget {
               if (assessment.vectorBonus > 0 && !assessment.noSymptoms) ...[
                 const SizedBox(height: 10),
                 Text(
-                  loc.vectorBonusNote(
-                    mosquitoType ?? 'Dengue vector',
-                    assessment.vectorBonus,
-                  ),
+                  isSelfReportedBite
+                      ? loc.reportedVectorBiteBonusNote(assessment.vectorBonus)
+                      : loc.vectorBonusNote(
+                          mosquitoType ?? loc.dengueVectorLabel,
+                          assessment.vectorBonus,
+                        ),
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.grey.shade500,

@@ -70,7 +70,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get analysingImage => 'Analysing image…';
 
   @override
-  String get runningTwoStage => 'Running two-stage detection';
+  String get runningTwoStage => 'Running YOLOv11 detection';
 
   @override
   String get modelNotReady => 'Model not ready yet. Please wait and try again.';
@@ -723,4 +723,171 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get emergencyCare2 =>
       'Do not take aspirin or ibuprofen. Paracetamol only for fever.';
+
+  @override
+  String get disclaimerTitle => 'Important Disclaimer';
+
+  @override
+  String get disclaimerBody =>
+      'DengueLens uses AI to identify mosquitoes, but it may not always be accurate. Results should not be considered a definitive identification.\n\nIf a mosquito is present but was not detected, please try retaking the photo with better lighting, a closer angle, or a clearer background.';
+
+  @override
+  String get disclaimerDontShowAgain => 'Understood, Don\'t show again';
+
+  @override
+  String get communitySharingUnavailable =>
+      'Community sharing unavailable (offline mode). Scans are saved locally and will sync when connected.';
+
+  @override
+  String deadLetterBanner(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sightings could not be uploaded and were set aside.',
+      one: '1 sighting could not be uploaded and was set aside.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cameraTipsTooltip => 'Camera Tips';
+
+  @override
+  String get newScan => 'New Scan';
+
+  @override
+  String get mosquitoImage => 'Mosquito Image';
+
+  @override
+  String get capturedImage => 'Captured Image';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navHistory => 'History';
+
+  @override
+  String get navPointMap => 'Point Map';
+
+  @override
+  String get navRiskAssessment => 'Risk Assessment';
+
+  @override
+  String get navLibrary => 'Library';
+
+  @override
+  String get dengueVectorLabel => 'Dengue vector';
+
+  @override
+  String scanHistoryCounter(int count, int max) {
+    return 'Scan history: $count / $max saved';
+  }
+
+  @override
+  String maxScansWarning(int max) {
+    return 'You have $max saved scans (maximum). Saving this scan will automatically delete your oldest saved scan.';
+  }
+
+  @override
+  String get recommendationNoMosquito =>
+      'No mosquito was detected in this image. If you believe a mosquito is present, try taking a clearer photo. If symptoms persist, please consult a healthcare professional.';
+
+  @override
+  String recommendationDengueSingle(String name) {
+    return '$name is a known dengue carrier. If you were bitten, please check your symptoms to assess your risk level.';
+  }
+
+  @override
+  String recommendationDengueMultiple(String names) {
+    return '$names are known dengue carriers. If you were bitten, please check your symptoms to assess your risk level.';
+  }
+
+  @override
+  String recommendationNonVectorSingle(String name) {
+    return '$name is not a known carrier of the dengue virus. However, if symptoms persist, please consult with a healthcare professional.';
+  }
+
+  @override
+  String recommendationNonVectorMultiple(String names) {
+    return '$names are not known carriers of the dengue virus. However, if symptoms persist, please consult with a healthcare professional.';
+  }
+
+  @override
+  String mapDistanceBearing(String distance, String bearing) {
+    return '${distance}m • $bearing';
+  }
+
+  @override
+  String mapMinutesAgo(int minutes) {
+    return '${minutes}m ago';
+  }
+
+  @override
+  String mapHoursMinutesAgo(int hours, int minutes) {
+    return '${hours}h ${minutes}m ago';
+  }
+
+  @override
+  String get pinnedManually => 'Pinned manually';
+
+  @override
+  String get resetToGps => 'Reset to GPS';
+
+  @override
+  String get approximateLocationActive =>
+      'Approximate location active. Tap map to pinpoint exact spot.';
+
+  @override
+  String get mapActiveLast12h => 'Active • last 12h';
+
+  @override
+  String riskLevelBadge(String level) {
+    return '$level RISK';
+  }
+
+  @override
+  String get clearHistory => 'Clear History';
+
+  @override
+  String get clearHistoryDesc => 'Delete all saved scans and images';
+
+  @override
+  String get clearHistoryConfirmTitle => 'Clear all history?';
+
+  @override
+  String get clearHistoryConfirmDesc =>
+      'This permanently deletes all saved scans and their images. This cannot be undone.';
+
+  @override
+  String get historyCleared => 'Scan history cleared';
+
+  @override
+  String get bittenByVectorQuestion =>
+      'Were you recently bitten by a dengue vector?';
+
+  @override
+  String get bittenByVectorSubtitle =>
+      'Dengue vectors include Aedes aegypti and Aedes albopictus (mosquitoes with black-and-white markings). Answering Yes adds +2 points when symptoms are present.';
+
+  @override
+  String get yesBitten => 'Yes, I was bitten';
+
+  @override
+  String get noNotBitten => 'No';
+
+  @override
+  String get biteStatusYes =>
+      'Bitten by dengue vector: Yes (+2 pts with symptoms)';
+
+  @override
+  String get biteStatusNo => 'Bitten by dengue vector: No';
+
+  @override
+  String get change => 'Change';
+
+  @override
+  String reportedVectorBiteBonusNote(int bonus) {
+    return 'Dengue vector bite reported: +$bonus pts added to score.';
+  }
 }

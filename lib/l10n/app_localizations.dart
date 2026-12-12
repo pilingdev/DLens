@@ -221,7 +221,7 @@ abstract class AppLocalizations {
   /// No description provided for @runningTwoStage.
   ///
   /// In en, this message translates to:
-  /// **'Running two-stage detection'**
+  /// **'Running YOLOv11 detection'**
   String get runningTwoStage;
 
   /// No description provided for @modelNotReady.
@@ -1375,6 +1375,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Do not take aspirin or ibuprofen. Paracetamol only for fever.'**
   String get emergencyCare2;
+
+  /// No description provided for @disclaimerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Important Disclaimer'**
+  String get disclaimerTitle;
+
+  /// No description provided for @disclaimerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'DengueLens uses AI to identify mosquitoes, but it may not always be accurate. Results should not be considered a definitive identification.\n\nIf a mosquito is present but was not detected, please try retaking the photo with better lighting, a closer angle, or a clearer background.'**
+  String get disclaimerBody;
+
+  /// No description provided for @disclaimerDontShowAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Understood, Don\'t show again'**
+  String get disclaimerDontShowAgain;
+
+  /// No description provided for @communitySharingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Community sharing unavailable (offline mode). Scans are saved locally and will sync when connected.'**
+  String get communitySharingUnavailable;
+
+  /// No description provided for @deadLetterBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 sighting could not be uploaded and was set aside.} other{{count} sightings could not be uploaded and were set aside.}}'**
+  String deadLetterBanner(int count);
+
+  /// No description provided for @cameraTipsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera Tips'**
+  String get cameraTipsTooltip;
+
+  /// No description provided for @newScan.
+  ///
+  /// In en, this message translates to:
+  /// **'New Scan'**
+  String get newScan;
+
+  /// No description provided for @mosquitoImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Mosquito Image'**
+  String get mosquitoImage;
+
+  /// No description provided for @capturedImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Captured Image'**
+  String get capturedImage;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get navHistory;
+
+  /// No description provided for @navPointMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Point Map'**
+  String get navPointMap;
+
+  /// No description provided for @navRiskAssessment.
+  ///
+  /// In en, this message translates to:
+  /// **'Risk Assessment'**
+  String get navRiskAssessment;
+
+  /// No description provided for @navLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Library'**
+  String get navLibrary;
+
+  /// No description provided for @dengueVectorLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dengue vector'**
+  String get dengueVectorLabel;
+
+  /// No description provided for @scanHistoryCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan history: {count} / {max} saved'**
+  String scanHistoryCounter(int count, int max);
+
+  /// No description provided for @maxScansWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'You have {max} saved scans (maximum). Saving this scan will automatically delete your oldest saved scan.'**
+  String maxScansWarning(int max);
+
+  /// No description provided for @recommendationNoMosquito.
+  ///
+  /// In en, this message translates to:
+  /// **'No mosquito was detected in this image. If you believe a mosquito is present, try taking a clearer photo. If symptoms persist, please consult a healthcare professional.'**
+  String get recommendationNoMosquito;
+
+  /// No description provided for @recommendationDengueSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is a known dengue carrier. If you were bitten, please check your symptoms to assess your risk level.'**
+  String recommendationDengueSingle(String name);
+
+  /// No description provided for @recommendationDengueMultiple.
+  ///
+  /// In en, this message translates to:
+  /// **'{names} are known dengue carriers. If you were bitten, please check your symptoms to assess your risk level.'**
+  String recommendationDengueMultiple(String names);
+
+  /// No description provided for @recommendationNonVectorSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is not a known carrier of the dengue virus. However, if symptoms persist, please consult with a healthcare professional.'**
+  String recommendationNonVectorSingle(String name);
+
+  /// No description provided for @recommendationNonVectorMultiple.
+  ///
+  /// In en, this message translates to:
+  /// **'{names} are not known carriers of the dengue virus. However, if symptoms persist, please consult with a healthcare professional.'**
+  String recommendationNonVectorMultiple(String names);
+
+  /// No description provided for @mapDistanceBearing.
+  ///
+  /// In en, this message translates to:
+  /// **'{distance}m • {bearing}'**
+  String mapDistanceBearing(String distance, String bearing);
+
+  /// No description provided for @mapMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m ago'**
+  String mapMinutesAgo(int minutes);
+
+  /// No description provided for @mapHoursMinutesAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m ago'**
+  String mapHoursMinutesAgo(int hours, int minutes);
+
+  /// No description provided for @pinnedManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned manually'**
+  String get pinnedManually;
+
+  /// No description provided for @resetToGps.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset to GPS'**
+  String get resetToGps;
+
+  /// No description provided for @approximateLocationActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Approximate location active. Tap map to pinpoint exact spot.'**
+  String get approximateLocationActive;
+
+  /// No description provided for @mapActiveLast12h.
+  ///
+  /// In en, this message translates to:
+  /// **'Active • last 12h'**
+  String get mapActiveLast12h;
+
+  /// No description provided for @riskLevelBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'{level} RISK'**
+  String riskLevelBadge(String level);
+
+  /// No description provided for @clearHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear History'**
+  String get clearHistory;
+
+  /// No description provided for @clearHistoryDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all saved scans and images'**
+  String get clearHistoryDesc;
+
+  /// No description provided for @clearHistoryConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all history?'**
+  String get clearHistoryConfirmTitle;
+
+  /// No description provided for @clearHistoryConfirmDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes all saved scans and their images. This cannot be undone.'**
+  String get clearHistoryConfirmDesc;
+
+  /// No description provided for @historyCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan history cleared'**
+  String get historyCleared;
+
+  /// No description provided for @bittenByVectorQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Were you recently bitten by a dengue vector?'**
+  String get bittenByVectorQuestion;
+
+  /// No description provided for @bittenByVectorSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dengue vectors include Aedes aegypti and Aedes albopictus (mosquitoes with black-and-white markings). Answering Yes adds +2 points when symptoms are present.'**
+  String get bittenByVectorSubtitle;
+
+  /// No description provided for @yesBitten.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I was bitten'**
+  String get yesBitten;
+
+  /// No description provided for @noNotBitten.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get noNotBitten;
+
+  /// No description provided for @biteStatusYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitten by dengue vector: Yes (+2 pts with symptoms)'**
+  String get biteStatusYes;
+
+  /// No description provided for @biteStatusNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitten by dengue vector: No'**
+  String get biteStatusNo;
+
+  /// No description provided for @change.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get change;
+
+  /// No description provided for @reportedVectorBiteBonusNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Dengue vector bite reported: +{bonus} pts added to score.'**
+  String reportedVectorBiteBonusNote(int bonus);
 }
 
 class _AppLocalizationsDelegate

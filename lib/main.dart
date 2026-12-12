@@ -63,13 +63,21 @@ void main() async {
   // through this scope. There is zero runtime overhead compared to plain
   // StatefulWidget – providers are lazy by default and only compute when
   // first watched.
-  runApp(ProviderScope(child: DengueLensApp(modelReady: modelReady, authFailed: authFailed)));
+  runApp(
+    ProviderScope(
+      child: DengueLensApp(modelReady: modelReady, authFailed: authFailed),
+    ),
+  );
 }
 
 class DengueLensApp extends ConsumerWidget {
   final bool modelReady;
   final bool authFailed;
-  const DengueLensApp({super.key, required this.modelReady, this.authFailed = false});
+  const DengueLensApp({
+    super.key,
+    required this.modelReady,
+    this.authFailed = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

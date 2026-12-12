@@ -6,9 +6,10 @@
 /// Scoring model (three layers, applied in order):
 ///   Layer 1 - Weighted symptom score: each symptom contributes its weight.
 ///   Layer 2 - Fever gate: without high fever the result is capped at Moderate.
-///   Layer 3 - Mosquito exposure modifier: adds vector bonus only when >=1 symptom present.
+///   Layer 3 - Mosquito exposure modifier: adds +2 vector bonus for Aedes aegypti,
+///             Aedes albopictus, or a reported dengue vector bite when >=1 symptom present.
 ///
-/// Raw score bands (symptom score + vector bonus, max raw ~23):
+/// Raw score bands (symptom score + vector bonus, max raw = 23):
 ///   0-4  -> Low
 ///   5-9  -> Moderate
 ///   10+  -> High  (requires fever; otherwise capped at Moderate)
@@ -18,7 +19,11 @@ enum RiskLevel { low, moderate, high }
 
 enum VectorSpecies {
   aegypti(2),
-  albopictus(1);
+  albopictus(2),
+
+  /// Self-reported bite by a dengue vector (Aedes aegypti or Aedes albopictus)
+  /// when visiting Risk Assessment directly without a prior scan.
+  dengueVector(2);
 
   final int bonus;
   const VectorSpecies(this.bonus);
@@ -38,10 +43,10 @@ enum Symptom {
   retroOrbitalPain(2),
   severeJointMusclePain(2),
   // Merged symptoms (absorb former WHO warning signs → higher weight)
-  skinRashBleeding(3),        // skin rash + mucosal bleeding
-  vomitingNausea(3),          // nausea + persistent vomiting
-  fatigueLethargic(3),        // fatigue + lethargy/restlessness
-  abdominalPain(3);           // severe abdominal pain
+  skinRashBleeding(3), // skin rash + mucosal bleeding
+  vomitingNausea(3), // nausea + persistent vomiting
+  fatigueLethargic(3), // fatigue + lethargy/restlessness
+  abdominalPain(3); // severe abdominal pain
 
   final int weight;
   const Symptom(this.weight);
@@ -54,7 +59,7 @@ class RiskAssessment {
   final bool noSymptoms;
   final List<Symptom> topContributors;
 
-  /// Maximum possible raw score (all 8 symptoms + aegypti bonus).
+  /// Maximum possible raw score (all 8 symptoms + dengue vector bonus).
   static const int maxRaw = 23; // 3+2+2+2+3+3+3+3 + 2
 
   const RiskAssessment({
@@ -75,14 +80,12 @@ class SymptomAssessor {
   static const int moderateThreshold = 5;
   static const int highThreshold = 10;
 
-  static RiskAssessment assess(
-    Set<Symptom> selected, {
-    VectorSpecies? vector,
-  }) {
+  static RiskAssessment assess(Set<Symptom> selected, {VectorSpecies? vector}) {
     final symptomScore = selected.fold<int>(0, (sum, s) => sum + s.weight);
     final hasFever = selected.contains(Symptom.highFever);
-    final vectorBonus =
-        (selected.isNotEmpty && vector != null) ? vector.bonus : 0;
+    final vectorBonus = (selected.isNotEmpty && vector != null)
+        ? vector.bonus
+        : 0;
     final total = symptomScore + vectorBonus;
 
     RiskLevel level;

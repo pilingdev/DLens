@@ -30,6 +30,7 @@ class _PointMapScreenState extends State<PointMapScreen>
   LatLng? _userLocation;
   StreamSubscription? _sightingsSub;
   StreamSubscription<Position>? _positionSub;
+  Timer? _ttlTimer;
   List<Sighting> _allSightings = [];
 
   /// Fixed community sighting radius, kept in sync with the shared app policy.
@@ -43,12 +44,26 @@ class _PointMapScreenState extends State<PointMapScreen>
   void initState() {
     super.initState();
     _initMapData();
+    // Firestore only emits when documents change. Tick locally so sightings
+    // that cross the 12-hour cutoff disappear while the map stays open.
+    _ttlTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted || _allSightings.isEmpty) return;
+      final cutoff = DateTime.now().subtract(
+        const Duration(hours: AppConstants.sightingMaxAgeHours),
+      );
+      if (_allSightings.any((s) => !s.timestamp.isAfter(cutoff))) {
+        setState(() {
+          _allSightings.removeWhere((s) => !s.timestamp.isAfter(cutoff));
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
     _positionSub?.cancel();
     _sightingsSub?.cancel();
+    _ttlTimer?.cancel();
     super.dispose();
   }
 
@@ -143,8 +158,8 @@ class _PointMapScreenState extends State<PointMapScreen>
       _userLocation = _fallbackLocation;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Location unavailable, showing default area'),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.locationUnavailable),
           ),
         );
       }
@@ -182,8 +197,13 @@ class _PointMapScreenState extends State<PointMapScreen>
         .listen(
           (sightings) {
             if (mounted) {
+              final cutoff = DateTime.now().subtract(
+                const Duration(hours: AppConstants.sightingMaxAgeHours),
+              );
               setState(() {
-                _allSightings = sightings;
+                _allSightings = sightings
+                    .where((s) => s.timestamp.isAfter(cutoff))
+                    .toList();
                 _streamErrorMessage = null;
               });
             }
@@ -199,26 +219,25 @@ class _PointMapScreenState extends State<PointMapScreen>
         );
   }
 
-  List<Sighting> get _filteredSightings => _allSightings;
+  List<Sighting> get _filteredSightings {
+    final cutoff = DateTime.now().subtract(
+      const Duration(hours: AppConstants.sightingMaxAgeHours),
+    );
+    return _allSightings.where((s) => s.timestamp.isAfter(cutoff)).toList();
+  }
 
   void _showFocusState(Sighting sighting) {
-    final ageHours = sighting.ageInMinutes / 60.0;
-    Color iconBorderColor;
-    if (sighting.species == Species.aegypti) {
-      iconBorderColor = ageHours <= 12
-          ? const Color(0xFF2ECC71)
-          : const Color(0xFFB0BEC5);
-    } else {
-      iconBorderColor = ageHours <= 12
-          ? const Color(0xFFF59E0B)
-          : const Color(0xFFB0BEC5);
-    }
+    // Only sightings inside the 12h TTL are displayed and tappable.
+    final Color iconBorderColor = sighting.species == Species.aegypti
+        ? const Color(0xFF2ECC71)
+        : const Color(0xFFF59E0B);
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
+        final loc = AppLocalizations.of(context)!;
         return DraggableScrollableSheet(
           initialChildSize: 0.25,
           minChildSize: 0.25,
@@ -317,7 +336,10 @@ class _PointMapScreenState extends State<PointMapScreen>
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${sighting.distance.toStringAsFixed(0)}m • ${sighting.bearing}',
+                                  loc.mapDistanceBearing(
+                                    sighting.distance.toStringAsFixed(0),
+                                    sighting.bearing,
+                                  ),
                                   style: GoogleFonts.inter(
                                     color: Colors.black54,
                                     fontSize: 14,
@@ -335,7 +357,10 @@ class _PointMapScreenState extends State<PointMapScreen>
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _formatPrecisionTimestamp(sighting.timestamp),
+                                  _formatPrecisionTimestamp(
+                                    sighting.timestamp,
+                                    loc,
+                                  ),
                                   style: GoogleFonts.inter(
                                     color: Colors.black54,
                                     fontSize: 14,
@@ -357,14 +382,14 @@ class _PointMapScreenState extends State<PointMapScreen>
     );
   }
 
-  String _formatPrecisionTimestamp(DateTime timestamp) {
+  String _formatPrecisionTimestamp(DateTime timestamp, AppLocalizations loc) {
     final diff = DateTime.now().difference(timestamp);
     if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}m ago';
+      return loc.mapMinutesAgo(diff.inMinutes);
     } else if (diff.inHours < 24) {
-      return '${diff.inHours}h ${diff.inMinutes % 60}m ago';
+      return loc.mapHoursMinutesAgo(diff.inHours, diff.inMinutes % 60);
     } else {
-      return DateFormat('MMM d, h:mm a').format(timestamp);
+      return DateFormat.MMMd(loc.localeName).add_jm().format(timestamp);
     }
   }
 
@@ -395,10 +420,9 @@ class _PointMapScreenState extends State<PointMapScreen>
 
     final sightingsToDisplay = _filteredSightings;
 
-    int activeClusters = sightingsToDisplay
-        .where((s) => s.ageInMinutes < 24 * 60)
-        .length;
-    int recentSightings = sightingsToDisplay
+    // The display list is already capped at the 12h TTL.
+    final int activeClusters = sightingsToDisplay.length;
+    final int recentSightings = sightingsToDisplay
         .where((s) => s.ageInMinutes < 60)
         .length;
 
@@ -503,37 +527,6 @@ class _PointMapScreenState extends State<PointMapScreen>
             ],
           ),
 
-          // Custom App Bar (Floating)
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 16.0, left: 16.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Colors.black87,
-                      size: 20,
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
           // Tactical Summary Header & Filter Toggle
           SafeArea(
             child: Align(
@@ -604,7 +597,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              'Pinned manually',
+                              AppLocalizations.of(context)!.pinnedManually,
                               style: GoogleFonts.inter(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -618,7 +611,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                                 _fetchUserLocation();
                               },
                               child: Text(
-                                'Reset to GPS',
+                                AppLocalizations.of(context)!.resetToGps,
                                 style: GoogleFonts.inter(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -658,7 +651,9 @@ class _PointMapScreenState extends State<PointMapScreen>
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'Approximate location active. Tap map to pinpoint exact spot.',
+                                AppLocalizations.of(
+                                  context,
+                                )!.approximateLocationActive,
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: Colors.blue.shade900,
@@ -815,21 +810,7 @@ class _PointMapScreenState extends State<PointMapScreen>
             ),
             const SizedBox(width: 4),
             Text(
-              '0-12h',
-              style: GoogleFonts.inter(color: Colors.grey[700], fontSize: 11),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              width: 10,
-              height: 10,
-              decoration: const BoxDecoration(
-                color: Color(0xFFB0BEC5),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '12h+',
+              AppLocalizations.of(context)!.mapActiveLast12h,
               style: GoogleFonts.inter(color: Colors.grey[700], fontSize: 11),
             ),
           ],
@@ -841,14 +822,6 @@ class _PointMapScreenState extends State<PointMapScreen>
   Widget _buildOfflineBanner() {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black87),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -938,25 +911,10 @@ class _SightingMarkerState extends State<SightingMarker>
 
   @override
   Widget build(BuildContext context) {
-    final ageHours = widget.sighting.ageInMinutes / 60.0;
-
-    // Green Theme Logic
-    Color baseColor;
-    if (widget.sighting.species == Species.aegypti) {
-      baseColor = const Color(0xFF2ECC71); // Main Green
-    } else {
-      baseColor = const Color(0xFFF59E0B); // Warm Amber
-    }
-
-    double opacity = 1.0;
-    Color finalColor = baseColor;
-
-    if (ageHours <= 12) {
-      opacity = 1.0;
-    } else {
-      opacity = 0.5;
-      finalColor = const Color(0xFFB0BEC5); // Light Gray
-    }
+    // 12h+ sightings are filtered out before markers are built.
+    final Color markerColor = widget.sighting.species == Species.aegypti
+        ? const Color(0xFF2ECC71) // Main Green
+        : const Color(0xFFF59E0B); // Warm Amber
 
     Widget marker = Center(
       child: Stack(
@@ -967,20 +925,15 @@ class _SightingMarkerState extends State<SightingMarker>
             height: 30,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: finalColor.withValues(alpha: opacity * 0.4),
-              border: Border.all(
-                color: finalColor.withValues(alpha: opacity),
-                width: 2,
-              ),
-              boxShadow: opacity > 0.5
-                  ? [
-                      BoxShadow(
-                        color: finalColor.withValues(alpha: opacity * 0.6),
-                        blurRadius: 12,
-                        spreadRadius: 2,
-                      ),
-                    ]
-                  : [],
+              color: markerColor.withValues(alpha: 0.4),
+              border: Border.all(color: markerColor, width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: markerColor.withValues(alpha: 0.6),
+                  blurRadius: 12,
+                  spreadRadius: 2,
+                ),
+              ],
             ),
           ),
           if (widget.sighting.isOwnSighting)

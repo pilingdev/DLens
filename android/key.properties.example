@@ -1,0 +1,6 @@
+# Template for android/key.properties. Copy this file to key.properties and fill in
+# the credentials for your release keystore. Never commit key.properties or the .jks.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=denguelens
+storeFile=upload-keystore.jks

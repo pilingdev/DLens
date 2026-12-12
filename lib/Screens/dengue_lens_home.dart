@@ -2,14 +2,11 @@ import 'dart:io';
 import 'package:DengueLens/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:geolocator/geolocator.dart';
-import '../models/prediction_result.dart';
-import '../services/tflite_service.dart';
+import '../services/scan_service.dart';
 import '../services/tutorial_service.dart';
-import '../services/location_service.dart';
+import '../services/upload_queue_service.dart';
 import 'dengue_lens_history.dart';
 import 'educational_library_screen.dart';
-import 'result_screen.dart';
 import 'symptom_questionnaire_screen.dart';
 import 'point_map_screen.dart';
 import 'tutorial_overlay.dart';
@@ -34,6 +31,13 @@ class _DengueLensHomeState extends State<DengueLensHome> {
   String? _processingImagePath; // shown in loading overlay
   bool _showTutorial = false;
 
+  /// Currently selected bottom-navigation tab.
+  int _currentIndex = 0;
+
+  /// Tabs that have been visited at least once. Unvisited tabs are not built,
+  /// so their plugins (camera, location, map tiles) stay idle until needed.
+  final Set<int> _builtTabs = {0};
+
   // GlobalKeys for tutorial spotlight targets
   final GlobalKey _scanButtonKey = GlobalKey();
   final GlobalKey _uploadButtonKey = GlobalKey();
@@ -57,6 +61,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
   void _showDisclaimerIfNeeded() {
     if (!mounted) return;
     if (TutorialService().hasSeenDisclaimer) return;
+    final loc = AppLocalizations.of(context)!;
 
     showDialog(
       context: context,
@@ -68,16 +73,13 @@ class _DengueLensHomeState extends State<DengueLensHome> {
           size: 48,
           color: Colors.orange.shade700,
         ),
-        title: const Text(
-          'Important Disclaimer',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          loc.disclaimerTitle,
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        content: const Text(
-          'DengueLens uses AI to identify mosquitoes, but it may not always be accurate. '
-          'Results should not be considered a definitive identification.\n\n'
-          'If a mosquito is present but was not detected, please try retaking '
-          'the photo with better lighting, a closer angle, or a clearer background.',
-          style: TextStyle(fontSize: 14, height: 1.5),
+        content: Text(
+          loc.disclaimerBody,
+          style: const TextStyle(fontSize: 14, height: 1.5),
         ),
         actions: [
           TextButton(
@@ -86,7 +88,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
             child: Text(
-              "Understood, Don't show again",
+              loc.disclaimerDontShowAgain,
               style: TextStyle(color: Colors.grey.shade600),
             ),
           ),
@@ -95,7 +97,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF2ECC71),
             ),
-            child: const Text('OK'),
+            child: Text(loc.ok),
           ),
         ],
       ),
@@ -114,20 +116,6 @@ class _DengueLensHomeState extends State<DengueLensHome> {
     );
   }
 
-  /// Best detection box for overlay (matches [PredictionResult.displayName] priority).
-  Rect? _primaryBoundingBox(PredictionResult prediction) {
-    final detections = prediction.detections;
-    if (detections.isEmpty) return null;
-    final vectors = detections.where((d) => d.isDengueVector).toList();
-    if (vectors.isNotEmpty) {
-      vectors.sort((a, b) => b.confidence.compareTo(a.confidence));
-      return vectors.first.boundingBox;
-    }
-    final sorted = List<Detection>.from(detections)
-      ..sort((a, b) => b.confidence.compareTo(a.confidence));
-    return sorted.first.boundingBox;
-  }
-
   Future<void> _pickImageFromGallery() async {
     if (_isProcessing) return;
     final loc = AppLocalizations.of(context)!;
@@ -144,39 +132,19 @@ class _DengueLensHomeState extends State<DengueLensHome> {
       final XFile? photo = await picker.pickImage(source: ImageSource.gallery);
 
       if (photo != null) {
-        final filePath = photo.path;
+        final file = File(photo.path);
         setState(() {
           _isProcessing = true;
-          _processingImagePath = filePath;
+          _processingImagePath = file.path;
         });
         try {
-          // Concurrently run inference and get capture location
-          final results = await Future.wait([
-            TfliteService().predict(File(filePath)),
-            LocationService().getCurrentPosition(),
-          ]);
-          final prediction = results[0] as PredictionResult;
-          final position = results[1] as Position?;
-          final isPositive = prediction.isDengueVector;
+          final outcome = await runScan(file);
           if (mounted) {
-            final resultStatus = isPositive ? "positive" : "negative";
-            Navigator.push(
+            await openScanResult(
               context,
-              MaterialPageRoute(
-                builder: (context) => ResultScreen(
-                  imagePath: File(filePath),
-                  testDate: DateTime.now(),
-                  result: resultStatus,
-                  confidence: prediction.confidence,
-                  sampleType: "Mosquito Image",
-                  mosquitoType: prediction.displayName,
-                  boundingBox: _primaryBoundingBox(prediction),
-                  detections: prediction.detections,
-                  imageSize: prediction.imageSize,
-                  savedDetectionCount: prediction.detections.length,
-                  capturedPosition: position,
-                ),
-              ),
+              imageFile: file,
+              outcome: outcome,
+              sampleType: loc.mosquitoImage,
             );
           }
         } catch (e) {
@@ -221,38 +189,19 @@ class _DengueLensHomeState extends State<DengueLensHome> {
       final XFile? photo = await picker.pickImage(source: ImageSource.camera);
 
       if (photo != null) {
+        final file = File(photo.path);
         setState(() {
           _isProcessing = true;
-          _processingImagePath = photo.path;
+          _processingImagePath = file.path;
         });
         try {
-          // Concurrently run inference and get capture location
-          final results = await Future.wait([
-            TfliteService().predict(File(photo.path)),
-            LocationService().getCurrentPosition(),
-          ]);
-          final prediction = results[0] as PredictionResult;
-          final position = results[1] as Position?;
-          final isPositive = prediction.isDengueVector;
+          final outcome = await runScan(file);
           if (mounted) {
-            final result = isPositive ? "positive" : "negative";
-            Navigator.push(
+            await openScanResult(
               context,
-              MaterialPageRoute(
-                builder: (context) => ResultScreen(
-                  imagePath: File(photo.path),
-                  testDate: DateTime.now(),
-                  result: result,
-                  confidence: prediction.confidence,
-                  sampleType: "Mosquito Image",
-                  mosquitoType: prediction.displayName,
-                  boundingBox: _primaryBoundingBox(prediction),
-                  detections: prediction.detections,
-                  imageSize: prediction.imageSize,
-                  savedDetectionCount: prediction.detections.length,
-                  capturedPosition: position,
-                ),
-              ),
+              imageFile: file,
+              outcome: outcome,
+              sampleType: loc.mosquitoImage,
             );
           }
         } catch (e) {
@@ -284,247 +233,298 @@ class _DengueLensHomeState extends State<DengueLensHome> {
       children: [
         Scaffold(
           backgroundColor: const Color(0xFFF8F9FA),
-          body: SafeArea(
-            child: Column(
-              children: [
-                // Header
-                HomeHeader(settingsKey: _settingsButtonKey),
+          body: IndexedStack(
+            index: _currentIndex,
+            children: [
+              SafeArea(
+                child: Column(
+                  children: [
+                    // Header
+                    HomeHeader(settingsKey: _settingsButtonKey),
 
-                // Status banner: Model not ready or Community sharing offline
-                if (!widget.modelReady)
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.shade300),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 20,
-                          color: Colors.red.shade800,
+                    // Status banner: Model not ready or Community sharing offline
+                    if (!widget.modelReady)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            loc.modelNotReady,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.red.shade900,
-                              height: 1.3,
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 20,
+                              color: Colors.red.shade800,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (widget.authFailed)
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.amber.shade300),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.cloud_off,
-                          size: 20,
-                          color: Colors.amber.shade800,
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text(
-                            'Community sharing unavailable (offline mode). Scans are saved locally and will sync when connected.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF7D4A00),
-                              height: 1.3,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                loc.modelNotReady,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.red.shade900,
+                                  height: 1.3,
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
+                      )
+                    else if (widget.authFailed)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.amber.shade300),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_off,
+                              size: 20,
+                              color: Colors.amber.shade800,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                loc.communitySharingUnavailable,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF7D4A00),
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
 
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                      child: Column(
-                        children: [
-                          const SizedBox(height: 20),
-                          // Hero Section
-                          const HeroSection(),
-
-                          const SizedBox(height: 40),
-
-                          // Primary Action - Scan Button
-                          ScanButton(
-                            key: _scanButtonKey,
-                            onTap: _captureImageFromCamera,
+                    // Surface sightings that permanently failed to upload.
+                    ValueListenableBuilder<int>(
+                      valueListenable:
+                          UploadQueueService().deadLetterCountListenable,
+                      builder: (context, count, _) {
+                        if (count <= 0) return const SizedBox.shrink();
+                        final message = loc.deadLetterBanner(count);
+                        return Container(
+                          margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
-
-                          const SizedBox(height: 24),
-                          // Secondary Action - Upload
-                          UploadButton(
-                            key: _uploadButtonKey,
-                            onPressed: _pickImageFromGallery,
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.orange.shade300),
                           ),
-
-                          const SizedBox(height: 24),
-
-                          // Bite Health Tips Section
-                          HealthTipCard(
-                            onReadMore: () {
-                              showModalBottomSheet(
-                                context: context,
-                                shape: const RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(20),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.inbox_outlined,
+                                size: 20,
+                                color: Colors.orange.shade800,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  message,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.orange.shade900,
+                                    height: 1.3,
                                   ),
                                 ),
-                                builder: (BuildContext context) {
-                                  final loc = AppLocalizations.of(context)!;
-                                  return Container(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          loc.treatingAMosquitoBite,
-                                          style: const TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.black87,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Text(
-                                          loc.treatmentSteps,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            height: 1.5,
-                                            color: Colors.black54,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 24),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: ElevatedButton(
-                                            onPressed: () =>
-                                                Navigator.pop(context),
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(
-                                                0xFF2ECC71,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 20),
+                              // Hero Section
+                              const HeroSection(),
+
+                              const SizedBox(height: 40),
+
+                              // Primary Action - Scan Button
+                              ScanButton(
+                                key: _scanButtonKey,
+                                onTap: _captureImageFromCamera,
+                              ),
+
+                              const SizedBox(height: 24),
+                              // Secondary Action - Upload
+                              UploadButton(
+                                key: _uploadButtonKey,
+                                onPressed: _pickImageFromGallery,
+                              ),
+
+                              const SizedBox(height: 24),
+
+                              // Bite Health Tips Section
+                              HealthTipCard(
+                                onReadMore: () {
+                                  showModalBottomSheet(
+                                    context: context,
+                                    shape: const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(20),
+                                      ),
+                                    ),
+                                    builder: (BuildContext context) {
+                                      final loc = AppLocalizations.of(context)!;
+                                      return Container(
+                                        padding: const EdgeInsets.all(24),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              loc.treatingAMosquitoBite,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.black87,
                                               ),
-                                              foregroundColor: Colors.white,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 14,
-                                                  ),
                                             ),
-                                            child: Text(
-                                              loc.close,
+                                            const SizedBox(height: 16),
+                                            Text(
+                                              loc.treatmentSteps,
                                               style: const TextStyle(
                                                 fontSize: 16,
-                                                fontWeight: FontWeight.bold,
+                                                height: 1.5,
+                                                color: Colors.black54,
                                               ),
                                             ),
-                                          ),
+                                            const SizedBox(height: 24),
+                                            SizedBox(
+                                              width: double.infinity,
+                                              child: ElevatedButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context),
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: const Color(
+                                                    0xFF2ECC71,
+                                                  ),
+                                                  foregroundColor: Colors.white,
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        vertical: 14,
+                                                      ),
+                                                ),
+                                                child: Text(
+                                                  loc.close,
+                                                  style: const TextStyle(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ],
-                                    ),
+                                      );
+                                    },
                                   );
                                 },
-                              );
-                            },
+                              ),
+
+                              const SizedBox(height: 24),
+
+                              // Daily Tip Card
+                              const DailyTipCard(),
+                              const SizedBox(height: 30),
+                            ],
                           ),
-
-                          const SizedBox(height: 24),
-
-                          // Daily Tip Card
-                          const DailyTipCard(),
-                          const SizedBox(height: 30),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              if (_builtTabs.contains(1))
+                DengueLensHistory(modelReady: widget.modelReady)
+              else
+                const SizedBox.shrink(),
+              if (_builtTabs.contains(2))
+                const PointMapScreen()
+              else
+                const SizedBox.shrink(),
+              if (_builtTabs.contains(3))
+                const SymptomQuestionnaireScreen()
+              else
+                const SizedBox.shrink(),
+              if (_builtTabs.contains(4))
+                const EducationalLibraryScreen()
+              else
+                const SizedBox.shrink(),
+            ],
           ),
 
           bottomNavigationBar: NavigationBar(
             key: _navBarKey,
             backgroundColor: Colors.white,
             indicatorColor: const Color(0xFFE8F5E9),
-            selectedIndex: 0,
+            selectedIndex: _currentIndex,
             onDestinationSelected: (index) {
-              if (index == 1) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const DengueLensHistory(),
-                  ),
-                );
-              } else if (index == 2) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const PointMapScreen(),
-                  ),
-                );
-              } else if (index == 3) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const SymptomQuestionnaireScreen(),
-                  ),
-                );
-              } else if (index == 4) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const EducationalLibraryScreen(),
-                  ),
-                );
-              }
+              setState(() {
+                _currentIndex = index;
+                _builtTabs.add(index);
+              });
             },
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home, color: Color(0xFF2ECC71)),
-                label: 'Home',
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home, color: Color(0xFF2ECC71)),
+                label: loc.navHome,
               ),
               NavigationDestination(
-                icon: Icon(Icons.history_outlined),
-                label: 'History',
+                icon: const Icon(Icons.history_outlined),
+                selectedIcon: const Icon(
+                  Icons.history,
+                  color: Color(0xFF2ECC71),
+                ),
+                label: loc.navHistory,
               ),
               NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                label: 'Point Map',
+                icon: const Icon(Icons.map_outlined),
+                selectedIcon: const Icon(Icons.map, color: Color(0xFF2ECC71)),
+                label: loc.navPointMap,
               ),
               NavigationDestination(
-                icon: Icon(Icons.health_and_safety_outlined),
-                label: 'Risk Assessment',
+                icon: const Icon(Icons.health_and_safety_outlined),
+                selectedIcon: const Icon(
+                  Icons.health_and_safety,
+                  color: Color(0xFF2ECC71),
+                ),
+                label: loc.navRiskAssessment,
               ),
               NavigationDestination(
-                icon: Icon(Icons.local_library_outlined),
-                label: 'Library',
+                icon: const Icon(Icons.local_library_outlined),
+                selectedIcon: const Icon(
+                  Icons.local_library,
+                  color: Color(0xFF2ECC71),
+                ),
+                label: loc.navLibrary,
               ),
             ],
           ),
@@ -623,7 +623,7 @@ class HomeHeader extends StatelessWidget {
           // Info icon — opens camera tips sheet on demand
           IconButton(
             icon: const Icon(Icons.info_outline_rounded, color: Colors.black54),
-            tooltip: 'Camera Tips',
+            tooltip: loc.cameraTipsTooltip,
             onPressed: () => CameraTipsSheet.show(context),
           ),
           Image.asset(

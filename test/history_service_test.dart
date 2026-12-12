@@ -65,6 +65,22 @@ void main() {
     expect(historyBox.isEmpty, isTrue);
     expect(service.records, isEmpty);
   });
+
+  test('persists the isPositive flag with the record', () async {
+    await service.addRecord(
+      ScanRecord(
+        id: 'flag-record',
+        mosquitoType: 'Aedes aegypti',
+        result: 'Dengue vector',
+        isPositive: true,
+        confidence: 0.9,
+        date: DateTime(2026, 11, 11),
+      ),
+    );
+
+    expect(service.records.single.isPositive, isTrue);
+    expect(historyBox.get('flag-record')['isPositive'], isTrue);
+  });
 }
 
 ScanRecord _record(String id, File image) => ScanRecord(

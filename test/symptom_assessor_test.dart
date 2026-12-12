@@ -52,36 +52,77 @@ void main() {
 
     test('aegypti vector bonus adds +2', () {
       final without = SymptomAssessor.assess({Symptom.highFever});
-      final with_ = SymptomAssessor.assess(
-        {Symptom.highFever},
-        vector: VectorSpecies.aegypti,
-      );
+      final with_ = SymptomAssessor.assess({
+        Symptom.highFever,
+      }, vector: VectorSpecies.aegypti);
       expect(with_.total, without.total + 2);
       expect(with_.vectorBonus, 2);
     });
 
-    test('albopictus vector bonus adds +1', () {
+    test('albopictus vector bonus adds +2', () {
       final without = SymptomAssessor.assess({Symptom.highFever});
-      final with_ = SymptomAssessor.assess(
-        {Symptom.highFever},
-        vector: VectorSpecies.albopictus,
-      );
-      expect(with_.total, without.total + 1);
-      expect(with_.vectorBonus, 1);
+      final with_ = SymptomAssessor.assess({
+        Symptom.highFever,
+      }, vector: VectorSpecies.albopictus);
+      expect(with_.total, without.total + 2);
+      expect(with_.vectorBonus, 2);
+    });
+
+    test('self-reported dengueVector bite bonus adds +2', () {
+      final without = SymptomAssessor.assess({Symptom.highFever});
+      final with_ = SymptomAssessor.assess({
+        Symptom.highFever,
+      }, vector: VectorSpecies.dengueVector);
+      expect(with_.total, without.total + 2);
+      expect(with_.vectorBonus, 2);
     });
 
     test('vector bonus is NOT applied when no symptoms selected', () {
-      final result = SymptomAssessor.assess(
-        <Symptom>{},
-        vector: VectorSpecies.aegypti,
-      );
-      expect(result.vectorBonus, 0);
-      expect(result.total, 0);
+      for (final vector in VectorSpecies.values) {
+        final result = SymptomAssessor.assess(<Symptom>{}, vector: vector);
+        expect(result.vectorBonus, 0);
+        expect(result.total, 0);
+      }
+    });
+
+    test('Case C (fever + headache + eye pain) works for both aegypti and albopictus', () {
+      final symptoms = {
+        Symptom.highFever,
+        Symptom.severeHeadache,
+        Symptom.retroOrbitalPain,
+      };
+      for (final vector in [
+        VectorSpecies.aegypti,
+        VectorSpecies.albopictus,
+        VectorSpecies.dengueVector,
+      ]) {
+        final result = SymptomAssessor.assess(symptoms, vector: vector);
+        expect(result.symptomScore, 7);
+        expect(result.vectorBonus, 2);
+        expect(result.total, 9);
+        expect(result.level, RiskLevel.moderate);
+      }
+    });
+
+    test('Case F (all 8 symptoms) reaches max 23 (10.0/10) for both aegypti and albopictus', () {
+      final allSymptoms = Symptom.values.toSet();
+      for (final vector in [
+        VectorSpecies.aegypti,
+        VectorSpecies.albopictus,
+        VectorSpecies.dengueVector,
+      ]) {
+        final result = SymptomAssessor.assess(allSymptoms, vector: vector);
+        expect(result.symptomScore, 21);
+        expect(result.vectorBonus, 2);
+        expect(result.total, 23);
+        expect(result.normalized, 10.0);
+        expect(result.level, RiskLevel.high);
+      }
     });
 
     test('topContributors is sorted by weight descending', () {
       final result = SymptomAssessor.assess({
-        Symptom.highFever,        // weight 3
+        Symptom.highFever, // weight 3
         Symptom.retroOrbitalPain, // weight 2
         Symptom.skinRashBleeding, // weight 3
       });
@@ -145,13 +186,13 @@ void main() {
         'two low-weight symptoms under threshold',
         {Symptom.severeHeadache, Symptom.retroOrbitalPain},
         null,
-        RiskLevel.low
+        RiskLevel.low,
       ),
       (
         'fever + retroOrbitalPain → moderate',
         {Symptom.highFever, Symptom.retroOrbitalPain},
         null,
-        RiskLevel.moderate
+        RiskLevel.moderate,
       ),
       (
         'fever + 3 merged symptoms → high',
@@ -162,7 +203,7 @@ void main() {
           Symptom.retroOrbitalPain,
         },
         null,
-        RiskLevel.high
+        RiskLevel.high,
       ),
       (
         'no fever, high score → capped at moderate',
@@ -174,20 +215,20 @@ void main() {
           Symptom.abdominalPain,
         },
         null,
-        RiskLevel.moderate
+        RiskLevel.moderate,
       ),
       (
-        'skinRashBleeding + albopictus',
+        'skinRashBleeding + albopictus (3 + 2 = 5 -> moderate)',
         {Symptom.skinRashBleeding},
         VectorSpecies.albopictus,
-        RiskLevel.low
+        RiskLevel.moderate,
       ),
       ('boundary 3 -> low', {Symptom.highFever}, null, RiskLevel.low),
       (
         'boundary 5 -> moderate',
         {Symptom.highFever, Symptom.retroOrbitalPain},
         null,
-        RiskLevel.moderate
+        RiskLevel.moderate,
       ),
     ];
 

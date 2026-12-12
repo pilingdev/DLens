@@ -64,6 +64,7 @@ class _SymptomTile {
 class _SymptomQuestionnaireScreenState
     extends State<SymptomQuestionnaireScreen> {
   late bool _showChecklist;
+  bool _bittenByVector = false;
   final Set<Symptom> _selected = {};
   bool _noSymptoms = false;
 
@@ -134,7 +135,9 @@ class _SymptomQuestionnaireScreenState
       return;
     }
 
-    final vector = VectorSpecies.fromLabel(widget.mosquitoType);
+    final vector =
+        VectorSpecies.fromLabel(widget.mosquitoType) ??
+        (_bittenByVector ? VectorSpecies.dengueVector : null);
     final assessment = SymptomAssessor.assess(_selected, vector: vector);
 
     Navigator.push(
@@ -143,6 +146,7 @@ class _SymptomQuestionnaireScreenState
         builder: (_) => SymptomResultScreen(
           assessment: assessment,
           mosquitoType: widget.mosquitoType,
+          isSelfReportedBite: widget.mosquitoType == null && _bittenByVector,
         ),
       ),
     );
@@ -177,13 +181,24 @@ class _SymptomQuestionnaireScreenState
                 symptomTiles: _symptomTiles,
                 selected: _selected,
                 noSymptoms: _noSymptoms,
+                showBiteBanner:
+                    !widget.skipBittenQuestion && widget.mosquitoType == null,
+                bittenByVector: _bittenByVector,
+                onChangeBiteAnswer: () =>
+                    setState(() => _showChecklist = false),
                 onToggleNoSymptoms: _toggleNoSymptoms,
                 onToggleSymptom: _toggleSymptom,
                 onSubmit: _submitSymptoms,
               )
             : _BittenQuestionView(
-                onYes: () => setState(() => _showChecklist = true),
-                onNo: () => Navigator.of(context).pop(),
+                onYes: () => setState(() {
+                  _bittenByVector = true;
+                  _showChecklist = true;
+                }),
+                onNo: () => setState(() {
+                  _bittenByVector = false;
+                  _showChecklist = true;
+                }),
               ),
       ),
     );
@@ -222,7 +237,7 @@ class _BittenQuestionView extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              AppLocalizations.of(context)!.earlyAssessmentQuestion,
+              AppLocalizations.of(context)!.bittenByVectorQuestion,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 20,
@@ -232,9 +247,13 @@ class _BittenQuestionView extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              AppLocalizations.of(context)!.earlyAssessmentSubtitle,
+              AppLocalizations.of(context)!.bittenByVectorSubtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.45,
+                color: Colors.grey.shade600,
+              ),
             ),
             const SizedBox(height: 20),
             Row(
@@ -244,12 +263,13 @@ class _BittenQuestionView extends StatelessWidget {
                     onPressed: onYes,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFE74C3C),
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: Text(AppLocalizations.of(context)!.startAssessment),
+                    child: Text(AppLocalizations.of(context)!.yesBitten),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -262,7 +282,7 @@ class _BittenQuestionView extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: Text(AppLocalizations.of(context)!.notNow),
+                    child: Text(AppLocalizations.of(context)!.noNotBitten),
                   ),
                 ),
               ],
@@ -278,6 +298,9 @@ class _ChecklistView extends StatelessWidget {
   final List<_SymptomTile> symptomTiles;
   final Set<Symptom> selected;
   final bool noSymptoms;
+  final bool showBiteBanner;
+  final bool bittenByVector;
+  final VoidCallback onChangeBiteAnswer;
   final VoidCallback onToggleNoSymptoms;
   final void Function(Symptom) onToggleSymptom;
   final VoidCallback onSubmit;
@@ -286,6 +309,9 @@ class _ChecklistView extends StatelessWidget {
     required this.symptomTiles,
     required this.selected,
     required this.noSymptoms,
+    required this.showBiteBanner,
+    required this.bittenByVector,
+    required this.onChangeBiteAnswer,
     required this.onToggleNoSymptoms,
     required this.onToggleSymptom,
     required this.onSubmit,
@@ -336,6 +362,13 @@ class _ChecklistView extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               children: [
+                if (showBiteBanner) ...[
+                  _BiteExposureBanner(
+                    bittenByVector: bittenByVector,
+                    onChange: onChangeBiteAnswer,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // ── Symptom assessment section header ──────────────────────
                 _SectionHeader(
                   label: AppLocalizations.of(context)!.regularSymptoms,
@@ -391,6 +424,76 @@ class _ChecklistView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _BiteExposureBanner extends StatelessWidget {
+  final bool bittenByVector;
+  final VoidCallback onChange;
+
+  const _BiteExposureBanner({
+    required this.bittenByVector,
+    required this.onChange,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context)!;
+    final bgColor = bittenByVector
+        ? Colors.orange.shade50
+        : Colors.grey.shade100;
+    final borderColor = bittenByVector
+        ? Colors.orange.shade300
+        : Colors.grey.shade300;
+    final iconColor = bittenByVector
+        ? Colors.orange.shade800
+        : Colors.grey.shade600;
+    final textColor = bittenByVector
+        ? Colors.orange.shade900
+        : Colors.grey.shade800;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.pest_control, size: 18, color: iconColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              bittenByVector ? loc.biteStatusYes : loc.biteStatusNo,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: textColor,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onChange,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              loc.change,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: bittenByVector
+                    ? Colors.orange.shade900
+                    : const Color(0xFF2ECC71),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:http/http.dart' as http;
+import '../utils/constants.dart';
 
 /// Service that monitors network connectivity and provides a broadcast stream of online status.
 class ConnectivityService {
@@ -16,7 +17,9 @@ class ConnectivityService {
   /// Initializes connectivity listening and emits online status changes.
   /// Should be called once during app startup.
   void init() {
-    Connectivity().onConnectivityChanged.listen((List<ConnectivityResult> results) async {
+    Connectivity().onConnectivityChanged.listen((
+      List<ConnectivityResult> results,
+    ) async {
       bool hasInternet = await hasInternetAccess();
       _connectivityStreamController.add(hasInternet);
     });
@@ -28,16 +31,22 @@ class ConnectivityService {
   /// (OpenStreetMap tile server) to verify actual internet reachability.
   /// Returns `true` only when both interface and remote reachability succeed.
   Future<bool> hasInternetAccess() async {
-    final List<ConnectivityResult> connectivityResults = await Connectivity().checkConnectivity();
+    final List<ConnectivityResult> connectivityResults = await Connectivity()
+        .checkConnectivity();
     if (connectivityResults.contains(ConnectivityResult.none)) {
       return false; // Not connected to any network interface
     }
 
     try {
-      // Ping OpenStreetMap tiles to confirm real internet access
-      final response = await http.head(
-        Uri.parse('https://tile.openstreetmap.org'),
-      ).timeout(const Duration(seconds: 5));
+      // Ping OpenStreetMap tiles to confirm real internet access.
+      // OSM's usage policy blocks requests without a descriptive User-Agent,
+      // which otherwise looks like a false offline state.
+      final response = await http
+          .head(
+            Uri.parse('https://tile.openstreetmap.org'),
+            headers: {'User-Agent': AppConstants.packageName},
+          )
+          .timeout(const Duration(seconds: 5));
       return response.statusCode < 500;
     } catch (_) {
       return false; // Network interface is up, but no internet routing

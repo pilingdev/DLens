@@ -33,27 +33,28 @@ class SightingFeedService {
     final double minLng = center.longitude - lngDelta;
     final double maxLng = center.longitude + lngDelta;
 
-    final cutoff = DateTime.now().subtract(const Duration(hours: AppConstants.sightingMaxAgeHours));
+    final cutoff = DateTime.now().subtract(
+      const Duration(hours: AppConstants.sightingMaxAgeHours),
+    );
     final distanceCalc = const Distance();
 
-    // 2. Firestore bounding-box query on lat, and time filter
+    // 2. Firestore bounding-box query on lat, and time filter.
+    // Do not attach handleError here: swallowing the error prevents the map
+    // screen from showing its "could not load sightings" banner.
     return _db
         .collection('sightings')
         .where('lat', isGreaterThanOrEqualTo: minLat)
         .where('lat', isLessThanOrEqualTo: maxLat)
-        .where(
-          'timestamp',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(cutoff),
-        )
+        .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(cutoff))
         .orderBy('lat')
         .snapshots()
-        .handleError((Object err) {
-          // Surface index / permission errors so callers can show a UI message
-          // instead of a permanently blank map.
-          debugPrint('SightingFeedService stream error: $err');
-        })
         .map((snapshot) {
           final List<Sighting> validSightings = [];
+          // The Firestore cutoff is fixed when the listener is created, so
+          // re-check age on every snapshot to keep the map at a rolling 12h.
+          final snapshotCutoff = DateTime.now().subtract(
+            const Duration(hours: AppConstants.sightingMaxAgeHours),
+          );
 
           for (var doc in snapshot.docs) {
             try {
@@ -81,6 +82,9 @@ class SightingFeedService {
 
                   final bearing = _getBearingString(center, latLng);
                   final timestamp = (data['timestamp'] as Timestamp).toDate();
+                  if (timestamp.isBefore(snapshotCutoff)) {
+                    continue;
+                  }
                   final isOwnSighting =
                       data['userId'] == FirebaseAuth.instance.currentUser?.uid;
 
@@ -99,12 +103,13 @@ class SightingFeedService {
               }
             } catch (docErr) {
               // Skip malformed documents rather than crashing the whole stream
-              debugPrint('SightingFeedService: skipped malformed doc ${doc.id}: $docErr');
+              debugPrint(
+                'SightingFeedService: skipped malformed doc ${doc.id}: $docErr',
+              );
             }
           }
           return validSightings;
         });
-
   }
 
   String _getBearingString(LatLng center, LatLng target) {

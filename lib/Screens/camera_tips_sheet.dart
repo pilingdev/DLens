@@ -111,7 +111,8 @@ class _SheetBodyState extends State<_SheetBody>
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).viewInsets.bottom +
+    final bottomPadding =
+        MediaQuery.of(context).viewInsets.bottom +
         MediaQuery.of(context).padding.bottom;
 
     return FadeTransition(
@@ -200,11 +201,7 @@ class _SheetBodyState extends State<_SheetBody>
                   for (int i = 0; i < widget.tips.length; i++) ...[
                     _TipRow(tip: widget.tips[i], delayMs: i * 80),
                     if (i < widget.tips.length - 1)
-                      Divider(
-                        height: 24,
-                        indent: 56,
-                        color: Colors.grey[100],
-                      ),
+                      Divider(height: 24, indent: 56, color: Colors.grey[100]),
                   ],
                 ],
               ),
@@ -259,8 +256,7 @@ class _TipRow extends StatefulWidget {
   State<_TipRow> createState() => _TipRowState();
 }
 
-class _TipRowState extends State<_TipRow>
-    with SingleTickerProviderStateMixin {
+class _TipRowState extends State<_TipRow> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<Offset> _slideAnim;
   late Animation<double> _fadeAnim;
@@ -305,11 +301,7 @@ class _TipRowState extends State<_TipRow>
                 color: widget.tip.color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(
-                widget.tip.icon,
-                color: widget.tip.color,
-                size: 22,
-              ),
+              child: Icon(widget.tip.icon, color: widget.tip.color, size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(

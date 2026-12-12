@@ -10,6 +10,9 @@ service cloud.firestore {
         && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
         && request.resource.data.lng is number
         && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.confidence is number
+        && request.resource.data.confidence >= 0
+        && request.resource.data.confidence <= 1
         && request.resource.data.species in ['aegypti','albopictus']
         && request.resource.data.timestamp is timestamp
         && request.resource.data.timestamp <= request.time + duration.value(5, 'm')
