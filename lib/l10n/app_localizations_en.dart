@@ -203,7 +203,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String bitenDesc(String mosquito) {
-    return '$mosquito is a known dengue vector. If you were bitten, we recommend checking your symptoms.';
+    return '$mosquito is a mosquito species capable of transmitting dengue if infected. This app identifies species only and cannot detect the virus. If you were bitten, we recommend checking your symptoms.';
   }
 
   @override
@@ -538,7 +538,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moderateRisk => 'MODERATE RISK';
 
   @override
-  String get notAVector => 'NOT A VECTOR';
+  String get notAVector => 'NON-DENGUE SPECIES';
 
   @override
   String get dengueVectorHighRisk => 'Dengue Vector — High Risk';
@@ -795,12 +795,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String recommendationDengueSingle(String name) {
-    return '$name is a known dengue carrier. If you were bitten, please check your symptoms to assess your risk level.';
+    return '$name is a species capable of transmitting dengue, Chikungunya, or Zika if infected. This app identifies species only and cannot confirm whether this specific mosquito carries a virus. If you were bitten, please check your symptoms and seek medical care if you feel unwell.';
   }
 
   @override
   String recommendationDengueMultiple(String names) {
-    return '$names are known dengue carriers. If you were bitten, please check your symptoms to assess your risk level.';
+    return '$names are species capable of transmitting dengue, Chikungunya, or Zika if infected. This app identifies species only and cannot confirm whether these mosquitoes carry a virus. If you were bitten, please check your symptoms and seek medical care if you feel unwell.';
   }
 
   @override
@@ -890,4 +890,90 @@ class AppLocalizationsEn extends AppLocalizations {
   String reportedVectorBiteBonusNote(int bonus) {
     return 'Dengue vector bite reported: +$bonus pts added to score.';
   }
+
+  @override
+  String get uncertainDetectionBanner => 'Uncertain — Please Retake Photo';
+
+  @override
+  String uncertainDetectionDesc(String percent) {
+    return 'A possible mosquito was detected with low confidence ($percent%). Do not assume it is safe. Please retake a closer, clearer, well-lit photo, and seek medical advice if you feel unwell.';
+  }
+
+  @override
+  String get otherVectorNoteAnopheles =>
+      'Note: While Anopheles is not a dengue vector, it is the primary vector of malaria.';
+
+  @override
+  String get otherVectorNoteCulex =>
+      'Note: While Culex is not a dengue vector, it can transmit other diseases such as Japanese encephalitis and lymphatic filariasis.';
+
+  @override
+  String get resultInlineDisclaimer =>
+      'AI identification is for awareness only, may not be accurate, and identifies species—not whether a mosquito carries a virus. It is not a medical diagnosis.';
+
+  @override
+  String get galleryShareDisabledNote =>
+      'Only live camera scans can be shared to the community map so sightings reflect accurate time and location.';
+
+  @override
+  String get dismiss => 'Dismiss';
+
+  @override
+  String get openSettings => 'Open Settings';
+
+  @override
+  String get locationPermissionDenied =>
+      'Location permission is required to share a sighting on the map.';
+
+  @override
+  String get locationPermissionDeniedForever =>
+      'Location permission is permanently denied. Enable it in App Settings to share a sighting.';
+
+  @override
+  String get locationServiceDisabled =>
+      'Location services (GPS) are turned off. Please enable GPS to share a sighting.';
+
+  @override
+  String get mapLoadSightingsError =>
+      'Could not load community sightings. Please check your connection.';
+
+  @override
+  String get uncertainDetectionBannerGallery =>
+      'Uncertain — Choose a Clearer Photo';
+
+  @override
+  String uncertainDetectionDescGallery(String percent) {
+    return 'A possible mosquito was detected with low confidence ($percent%). Do not assume it is safe. Please choose a closer, clearer, well-lit photo, and seek medical advice if you feel unwell.';
+  }
+
+  @override
+  String get uncertainBadge => 'UNCERTAIN';
+
+  @override
+  String get uncertainStatus => 'Uncertain';
+
+  @override
+  String uncertainHistorySubtitleCamera(String percent) {
+    return 'Low confidence ($percent%) • Retake photo';
+  }
+
+  @override
+  String uncertainHistorySubtitleGallery(String percent) {
+    return 'Low confidence ($percent%) • Choose a clearer photo';
+  }
+
+  @override
+  String get retakePhoto => 'Retake Photo';
+
+  @override
+  String get chooseAnotherPhoto => 'Choose Another Photo';
+
+  @override
+  String get galleryImage => 'Gallery Image';
+
+  @override
+  String get sourceCamera => 'Camera';
+
+  @override
+  String get sourceGallery => 'Gallery';
 }

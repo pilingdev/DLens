@@ -35,7 +35,8 @@ class Detection {
     );
   }
 
-  String get displayName {
+  /// Formats a raw model label (e.g. `'aegypti'`) into its display name.
+  static String formatDisplayName(String label) {
     switch (label.toLowerCase()) {
       case 'albopictus':
         return 'Aedes albopictus';
@@ -51,6 +52,8 @@ class Detection {
         return label;
     }
   }
+
+  String get displayName => formatDisplayName(label);
 
   /// True if this mosquito is any dengue vector (aegypti OR albopictus).
   bool get isDengueVector =>
@@ -73,34 +76,48 @@ class PredictionResult {
   final List<Detection> detections;
   final Size? imageSize;
 
-  const PredictionResult({required this.detections, this.imageSize});
+  /// True when no detection met [AppConstants.defaultConfidenceThreshold],
+  /// but at least one mosquito class anchor fell inside the uncertain band
+  /// (`[uncertainConfidenceThreshold, defaultConfidenceThreshold)`).
+  final bool hasUncertainDetection;
+
+  /// Highest borderline mosquito class score when [hasUncertainDetection] is true.
+  final double? maxUncertainConfidence;
+
+  /// Display name of the top predicted mosquito class when
+  /// [hasUncertainDetection] is true (never `'No Mosquito Detected'`).
+  final String? maxUncertainLabel;
+
+  /// EXIF capture date extracted from the image file, if available.
+  final DateTime? imageCapturedAt;
+
+  const PredictionResult({
+    required this.detections,
+    this.imageSize,
+    this.hasUncertainDetection = false,
+    this.maxUncertainConfidence,
+    this.maxUncertainLabel,
+    this.imageCapturedAt,
+  });
 
   bool get isDengueVector => detections.any((d) => d.isDengueVector);
 
-  /// Returns 'high', 'moderate', or 'negative' based on the dominant detection.
-  String get dengueRisk {
-    if (detections.isEmpty) return 'negative';
+  /// The highest-priority detection: prefers the highest-confidence dengue
+  /// vector, falling back to the highest-confidence detection overall.
+  Detection? get primaryDetection {
+    if (detections.isEmpty) return null;
     final vectors = detections.where((d) => d.isDengueVector).toList();
-    if (vectors.isEmpty) return 'negative';
-    vectors.sort((a, b) => b.confidence.compareTo(a.confidence));
-    return vectors.first.riskLevel; // 'high' or 'moderate'
+    final pool = vectors.isNotEmpty ? vectors : List<Detection>.from(detections);
+    pool.sort((a, b) => b.confidence.compareTo(a.confidence));
+    return pool.first;
   }
 
-  double get confidence {
-    if (detections.isEmpty) return 0.0;
-    return detections.map((d) => d.confidence).reduce((a, b) => a > b ? a : b);
-  }
+  /// Confidence paired with [primaryDetection] so displayed and uploaded
+  /// confidence always matches [displayName].
+  double get primaryConfidence => primaryDetection?.confidence ?? 0.0;
 
-  String get displayName {
-    if (detections.isEmpty) return 'No Mosquito Detected';
-    // Prioritize dengue vector for the main label
-    final vectors = detections.where((d) => d.isDengueVector).toList();
-    if (vectors.isNotEmpty) {
-      vectors.sort((a, b) => b.confidence.compareTo(a.confidence));
-      return vectors.first.displayName;
-    }
-    final all = List<Detection>.from(detections)
-      ..sort((a, b) => b.confidence.compareTo(a.confidence));
-    return all.first.displayName;
-  }
+  /// Alias for [primaryConfidence] kept for backward compatibility.
+  double get confidence => primaryConfidence;
+
+  String get displayName => primaryDetection?.displayName ?? 'No Mosquito Detected';
 }

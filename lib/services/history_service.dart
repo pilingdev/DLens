@@ -48,9 +48,13 @@ class HistoryService {
     if (record.imageFile != null && await record.imageFile!.exists()) {
       try {
         final directory = await _getDocumentsDirectory();
-        final ext = record.imageFile!.path.split('.').last;
+        final ext = _safeImageExtension(record.imageFile!.path);
         final newPath = '${directory.path}/scan_${record.id}.$ext';
-        savedImage = await record.imageFile!.copy(newPath);
+        if (File(newPath).absolute.path == record.imageFile!.absolute.path) {
+          savedImage = record.imageFile;
+        } else {
+          savedImage = await record.imageFile!.copy(newPath);
+        }
       } catch (e) {
         debugPrint('Error saving image: $e');
         savedImage =
@@ -58,21 +62,8 @@ class HistoryService {
       }
     }
 
-    // Create a new record with the saved image path
-    final recordToSave = ScanRecord(
-      id: record.id,
-      mosquitoType: record.mosquitoType,
-      result: record.result,
-      isPositive: record.isPositive,
-      confidence: record.confidence,
-      date: record.date,
-      imageFile: savedImage,
-      location: record.location,
-      detectionCount: record.detectionCount,
-      detections: record.detections,
-      imageWidth: record.imageWidth,
-      imageHeight: record.imageHeight,
-    );
+    // Create a new record with the saved image path, preserving outcome & source.
+    final recordToSave = record.copyWith(imageFile: savedImage);
 
     _records.insert(0, recordToSave);
     await _historyBox!.put(recordToSave.id, recordToSave.toJson());
@@ -135,5 +126,19 @@ class HistoryService {
       }
     }
     _records.clear();
+  }
+
+  /// Extracts a safe alphanumeric file extension from [filePath], defaulting to
+  /// `'jpg'` when the file has no extension (e.g. extensionless cache files).
+  static String _safeImageExtension(String filePath) {
+    final fileName = filePath.split(RegExp(r'[/\\]')).last;
+    final dotIndex = fileName.lastIndexOf('.');
+    if (dotIndex > 0 && dotIndex < fileName.length - 1) {
+      final candidate = fileName.substring(dotIndex + 1).toLowerCase();
+      if (RegExp(r'^[a-z0-9]{1,5}$').hasMatch(candidate)) {
+        return candidate;
+      }
+    }
+    return 'jpg';
   }
 }

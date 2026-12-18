@@ -81,6 +81,51 @@ void main() {
     expect(service.records.single.isPositive, isTrue);
     expect(historyBox.get('flag-record')['isPositive'], isTrue);
   });
+
+  test(
+    'persists uncertain outcome, gallery source, and copies extensionless image',
+    () async {
+      final original = File('${testDirectory.path}/picked_gallery_cache');
+      await original.writeAsBytes([9, 8, 7, 6]);
+
+      await service.addRecord(
+        ScanRecord(
+          id: 'uncertain-gallery',
+          mosquitoType: 'Aedes aegypti',
+          result: 'Uncertain - choose a closer photo',
+          isPositive: false,
+          confidence: 0.33,
+          date: DateTime(2026, 10, 5, 14, 20),
+          imageFile: original,
+          location: null,
+          detectionCount: 0,
+          outcome: ScanOutcome.uncertain,
+          source: ScanSource.gallery,
+        ),
+      );
+
+      // Delete the original gallery/cache file to prove the copy is independent.
+      await original.delete();
+
+      final saved = service.records.single;
+      expect(saved.outcome, ScanOutcome.uncertain);
+      expect(saved.source, ScanSource.gallery);
+      expect(saved.confidence, 0.33);
+      expect(saved.mosquitoType, 'Aedes aegypti');
+      expect(saved.location, isNull);
+      expect(
+        saved.imageFile!.path,
+        '${documentsDirectory.path}/scan_uncertain-gallery.jpg',
+      );
+      expect(await saved.imageFile!.exists(), isTrue);
+
+      final raw = historyBox.get('uncertain-gallery') as Map;
+      final reloaded = ScanRecord.fromJson(raw);
+      expect(reloaded.outcome, ScanOutcome.uncertain);
+      expect(reloaded.source, ScanSource.gallery);
+      expect(reloaded.confidence, 0.33);
+    },
+  );
 }
 
 ScanRecord _record(String id, File image) => ScanRecord(

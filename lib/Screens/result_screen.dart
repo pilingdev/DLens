@@ -1,11 +1,7 @@
 import 'dart:io';
-import 'dart:isolate';
-import 'dart:typed_data';
 import 'package:DengueLens/l10n/app_localizations.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
-import 'package:image/image.dart' as img;
 import '../models/prediction_result.dart';
 import '../models/scan_record.dart';
 import '../providers/history_provider.dart';
@@ -13,6 +9,7 @@ import '../services/connectivity_service.dart';
 import '../services/location_service.dart';
 import '../services/sighting_upload_service.dart';
 import '../services/upload_queue_service.dart';
+import '../utils/constants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'symptom_questionnaire_screen.dart';
@@ -35,6 +32,30 @@ class ResultScreen extends ConsumerStatefulWidget {
   /// When true, the "Record Result" button is hidden (opened from history).
   final bool isFromHistory;
 
+  /// Derived scan outcome from shared [AppConstants] thresholds.
+  final ScanOutcome? scanOutcome;
+
+  /// Whether the photo came from the camera or gallery.
+  final ScanSource source;
+
+  /// True when no detection met the main confidence threshold, but a mosquito
+  /// class anchor fell inside the uncertain band.
+  final bool hasUncertainDetection;
+
+  /// Highest borderline confidence score when [hasUncertainDetection] is true.
+  final double? maxUncertainConfidence;
+
+  /// Top predicted mosquito label when the scan outcome is uncertain.
+  final String? uncertainLabel;
+
+  /// Whether sharing to the community map is allowed (true for live camera
+  /// captures, false for gallery uploads to prevent stale/misplaced pins).
+  final bool allowSharing;
+
+  /// Whether the caller handles popping with `true` to reopen the camera or
+  /// gallery picker when an uncertain scan is retried.
+  final bool canRetry;
+
   const ResultScreen({
     super.key,
     this.result = "negative",
@@ -49,6 +70,13 @@ class ResultScreen extends ConsumerStatefulWidget {
     this.savedDetectionCount,
     this.capturedPosition,
     this.isFromHistory = false,
+    this.scanOutcome,
+    this.source = ScanSource.camera,
+    this.hasUncertainDetection = false,
+    this.maxUncertainConfidence,
+    this.uncertainLabel,
+    this.allowSharing = true,
+    this.canRetry = false,
   });
 
   @override
@@ -57,7 +85,10 @@ class ResultScreen extends ConsumerStatefulWidget {
 
 class _ResultScreenState extends ConsumerState<ResultScreen> {
   static const Color _blue = Color(0xFF3498DB);
-  Uint8List? _displayBytes;
+  static const Color _highRiskColor = Color(0xFFC62828);
+  static const Color _moderateRiskColor = Color(0xFFF57F17);
+  static const Color _uncertainColor = Color(0xFFB26A00);
+  static const Color _neutralColor = Color(0xFF455A64);
 
   // Duplicate-prevention & loading flags
   bool _isRecorded = false;
@@ -80,7 +111,51 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     return rawType;
   }
 
+  bool get _isGallery => widget.source == ScanSource.gallery;
+
+  /// True when the scan is an uncertain borderline detection based on
+  /// [widget.scanOutcome], [widget.hasUncertainDetection], or the shared
+  /// [AppConstants] thresholds when neither is supplied explicitly.
+  bool get _isUncertain {
+    if (widget.scanOutcome != null) {
+      return widget.scanOutcome == ScanOutcome.uncertain;
+    }
+    if (widget.detections != null && widget.detections!.isNotEmpty) {
+      return false;
+    }
+    if (widget.hasUncertainDetection) return true;
+    return widget.confidence >= AppConstants.uncertainConfidenceThreshold &&
+        widget.confidence < AppConstants.defaultConfidenceThreshold &&
+        ScanRecord.isMosquitoLabel(widget.mosquitoType);
+  }
+
+  double get _effectiveUncertainConfidence =>
+      widget.maxUncertainConfidence ?? widget.confidence;
+
+  String get _resolvedUncertainLabel {
+    final candidate = widget.uncertainLabel?.trim() ?? '';
+    if (candidate.isNotEmpty && ScanRecord.isMosquitoLabel(candidate)) {
+      return candidate;
+    }
+    if (ScanRecord.isMosquitoLabel(widget.mosquitoType)) {
+      return widget.mosquitoType;
+    }
+    return 'Unknown';
+  }
+
+  String _uncertainBannerText(AppLocalizations loc) => _isGallery
+      ? loc.uncertainDetectionBannerGallery
+      : loc.uncertainDetectionBanner;
+
+  String _uncertainDescText(AppLocalizations loc) {
+    final pct = (_effectiveUncertainConfidence * 100).toStringAsFixed(0);
+    return _isGallery
+        ? loc.uncertainDetectionDescGallery(pct)
+        : loc.uncertainDetectionDesc(pct);
+  }
+
   List<Detection> get _overlayDetections {
+    if (_isUncertain) return const [];
     if (widget.detections != null && widget.detections!.isNotEmpty) {
       return widget.detections!;
     }
@@ -106,58 +181,67 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   bool get _hasAnyDengueVector =>
       _overlayDetections.any((d) => d.isDengueVector);
 
-  Future<void> _prepareDisplayImage() async {
-    if (widget.imagePath == null) return;
-    try {
-      final bytes = await widget.imagePath!.readAsBytes();
-      // Offload the CPU-intensive decode + EXIF-bake to a background isolate
-      // so the result screen's animations and scrolling remain fluid.
-      final oriented = await Isolate.run(() {
-        final decoded = img.decodeImage(bytes);
-        if (decoded == null) return null;
-        return Uint8List.fromList(
-          img.encodeJpg(img.bakeOrientation(decoded), quality: 90),
-        );
-      });
-      if (!mounted || oriented == null) return;
-      setState(() => _displayBytes = oriented);
-    } catch (_) {
-      // Fall back to Image.file if decoding fails
-    }
-  }
-
   /// Saves the scan result to local history (Hive) only.
   void _recordResult() async {
     if (_isRecorded || _isRecording) return;
     setState(() => _isRecording = true);
 
     try {
-      final normalized = widget.result.toLowerCase();
-      final isPositive = normalized == 'positive' || _hasAnyDengueVector;
-
-      // 1. Get GPS for the local record (prefer captured position at scan time)
-      final pos =
-          _capturedPosition ?? await LocationService().getCurrentPosition();
+      // 1. Reuse GPS only for camera scans when already captured (never attach
+      //    the current device location to gallery photos or prompt on save).
+      final pos = _isGallery ? null : _capturedPosition;
       final locString = pos != null
           ? LocationService().toLocationString(pos)
           : null;
 
-      // 2. Save locally only; the HistoryNotifier keeps the UI state in sync.
-      final record = ScanRecord(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        mosquitoType: widget.mosquitoType,
-        result: isPositive ? 'Dengue vector' : 'Not a dengue vector',
-        isPositive: isPositive,
-        confidence: widget.confidence,
-        date: widget.testDate,
-        imageFile: widget.imagePath,
-        location: locString,
-        detectionCount:
-            widget.savedDetectionCount ?? (widget.detections?.length ?? 1),
-        detections: widget.detections,
-        imageWidth: widget.imageSize?.width,
-        imageHeight: widget.imageSize?.height,
-      );
+      // 2. Save locally only; HistoryService copies the image into the app's
+      //    documents directory and HistoryNotifier keeps UI state in sync.
+      final ScanRecord record;
+      if (_isUncertain) {
+        record = ScanRecord(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          mosquitoType: _resolvedUncertainLabel,
+          result: _isGallery
+              ? 'Uncertain - choose a closer photo'
+              : 'Uncertain - retake photo',
+          isPositive: false,
+          confidence: _effectiveUncertainConfidence,
+          date: widget.testDate,
+          imageFile: widget.imagePath,
+          location: locString,
+          detectionCount: 0,
+          detections: const [],
+          imageWidth: widget.imageSize?.width,
+          imageHeight: widget.imageSize?.height,
+          outcome: ScanOutcome.uncertain,
+          source: widget.source,
+        );
+      } else {
+        final normalized = widget.result.toLowerCase();
+        final isPositive = normalized == 'positive' || _hasAnyDengueVector;
+        final derivedOutcome =
+            widget.scanOutcome ??
+            (_overlayDetections.isNotEmpty
+                ? ScanOutcome.detected
+                : ScanOutcome.noDetection);
+        record = ScanRecord(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          mosquitoType: widget.mosquitoType,
+          result: isPositive ? 'Dengue vector' : 'Not a dengue vector',
+          isPositive: isPositive,
+          confidence: widget.confidence,
+          date: widget.testDate,
+          imageFile: widget.imagePath,
+          location: locString,
+          detectionCount:
+              widget.savedDetectionCount ?? (widget.detections?.length ?? 1),
+          detections: widget.detections,
+          imageWidth: widget.imageSize?.width,
+          imageHeight: widget.imageSize?.height,
+          outcome: derivedOutcome,
+          source: widget.source,
+        );
+      }
 
       await ref.read(historyProvider.notifier).addRecord(record);
 
@@ -178,7 +262,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
 
   /// Uploads the dengue vector sighting to Firestore (shared on the map).
   void _shareResult() async {
-    if (_isQueued || _isSharing) return;
+    if (_isQueued || _isSharing || !widget.allowSharing || _isGallery) return;
     setState(() => _isSharing = true);
 
     try {
@@ -189,41 +273,36 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
         return;
       }
 
-      // 2. Get GPS (prefer captured position at scan time)
-      final pos =
-          _capturedPosition ?? await LocationService().getCurrentPosition();
-      if (pos == null) {
+      // 2. Get GPS only when the user explicitly chooses to share.
+      final locResult = _capturedPosition != null
+          ? LocationResult(LocationStatus.ok, _capturedPosition)
+          : await LocationService().getCurrentPositionWithStatus();
+      final pos = locResult.position;
+      if (locResult.status != LocationStatus.ok || pos == null) {
         if (mounted) {
-          final loc = AppLocalizations.of(context)!;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(loc.unableToGetLocation),
-              backgroundColor: const Color(0xFFE74C3C),
-            ),
-          );
+          _showLocationError(locResult.status);
         }
         return;
       }
+      _capturedPosition = pos;
 
-      // 3. Upload to Firestore
-      // Derive species from the actual detection list, not just the display string,
-      // to avoid defaulting non-dengue species (Culex/Anopheles) to 'albopictus'.
+      // 3. Upload to Firestore (coordinates are snapped to a ~50 m grid inside
+      //    UploadQueueService before storing or transmitting).
       final dengueVectors = _overlayDetections
           .where((d) => d.isDengueVector)
           .toList();
       if (dengueVectors.isEmpty) {
-        // Nothing to share – not a dengue vector
-        if (mounted) setState(() => _isSharing = false);
         return;
       }
       dengueVectors.sort((a, b) => b.confidence.compareTo(a.confidence));
-      final species = dengueVectors.first.label
+      final primaryVector = dengueVectors.first;
+      final species = primaryVector.label
           .toLowerCase(); // 'aegypti' | 'albopictus'
       final result = await SightingUploadService().upload(
         species: species,
         lat: pos.latitude,
         lng: pos.longitude,
-        confidence: widget.confidence,
+        confidence: primaryVector.confidence,
         timestamp: widget.testDate,
       );
 
@@ -254,6 +333,40 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     } finally {
       if (mounted) setState(() => _isSharing = false);
     }
+  }
+
+  void _showLocationError(LocationStatus status) {
+    final loc = AppLocalizations.of(context)!;
+    final String message;
+    SnackBarAction? action;
+    switch (status) {
+      case LocationStatus.serviceDisabled:
+        message = loc.locationServiceDisabled;
+        action = SnackBarAction(
+          label: loc.openSettings,
+          textColor: Colors.white,
+          onPressed: () => LocationService().openLocationSettings(),
+        );
+      case LocationStatus.permissionDeniedForever:
+        message = loc.locationPermissionDeniedForever;
+        action = SnackBarAction(
+          label: loc.openSettings,
+          textColor: Colors.white,
+          onPressed: () => LocationService().openAppSettings(),
+        );
+      case LocationStatus.permissionDenied:
+        message = loc.locationPermissionDenied;
+      case LocationStatus.unavailable:
+      case LocationStatus.ok:
+        message = loc.unableToGetLocation;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: const Color(0xFFE74C3C),
+        action: action,
+      ),
+    );
   }
 
   /// Shows a dialog informing the user there is no internet connection.
@@ -299,17 +412,15 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   @override
   void initState() {
     super.initState();
-    _capturedPosition = widget.capturedPosition;
-    _prepareDisplayImage();
-    if (_capturedPosition == null) {
-      _fetchCaptureLocation();
-    }
-    // Show bottom sheet if any dengue carrier detected, or alert if no mosquito
-    // Suppress when opened from history
+    _capturedPosition = _isGallery ? null : widget.capturedPosition;
+    // Show contextual prompt on fresh scans (suppress when opened from history).
     if (!widget.isFromHistory) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         if (_hasAnyDengueVector) {
           _showBittenBottomSheet();
+        } else if (_isUncertain) {
+          _showUncertainPrompt();
         } else if (_overlayDetections.isEmpty) {
           _showNoMosquitoPrompt();
         }
@@ -317,13 +428,43 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     }
   }
 
-  void _fetchCaptureLocation() async {
-    try {
-      final pos = await LocationService().getCurrentPosition();
-      if (mounted) {
-        setState(() => _capturedPosition = pos);
-      }
-    } catch (_) {}
+  void _showUncertainPrompt() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        final loc = AppLocalizations.of(context)!;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.help_outline_rounded, color: _uncertainColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _uncertainBannerText(loc),
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            _uncertainDescText(loc),
+            style: const TextStyle(fontSize: 14, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                loc.ok,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _showNoMosquitoPrompt() {
@@ -365,10 +506,11 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     );
   }
 
-  Widget _buildImageFile({required BoxFit fit}) {
+  Widget _buildImageFile({required BoxFit fit, int? cacheWidth}) {
     return Image.file(
       widget.imagePath!,
       fit: fit,
+      cacheWidth: cacheWidth,
       errorBuilder: (_, _, _) => Container(
         color: Colors.grey.shade200,
         alignment: Alignment.center,
@@ -390,7 +532,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
         aspectRatio: imageSize != null && imageSize.height > 0
             ? imageSize.width / imageSize.height
             : 4 / 3,
-        child: _buildImageFile(fit: BoxFit.contain),
+        child: _buildImageFile(fit: BoxFit.contain, cacheWidth: 1440),
       );
     }
 
@@ -399,14 +541,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (_displayBytes != null)
-            Image.memory(
-              _displayBytes!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _buildImageFile(fit: BoxFit.cover),
-            )
-          else
-            _buildImageFile(fit: BoxFit.cover),
+          _buildImageFile(fit: BoxFit.cover, cacheWidth: 1440),
           CustomPaint(
             painter: DetectionOverlayPainter(
               detections: overlay,
@@ -538,28 +673,34 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     final hasAegypti = detections.any((d) => d.riskLevel == 'high');
     final hasAlbopictus = detections.any((d) => d.riskLevel == 'moderate');
 
-    // Determine banner color: red = high risk, amber = moderate risk, green = not a vector / clear
+    // Determine banner color and icon (neutral slate — never a green "safe"
+    // checkmark — for non-dengue species or zero detections).
     final Color color = hasAegypti
-        ? const Color(0xFFC62828)
+        ? _highRiskColor
         : hasAlbopictus
-        ? const Color(0xFFF57F17)
-        : const Color(0xFF2E7D32);
+        ? _moderateRiskColor
+        : _isUncertain
+        ? _uncertainColor
+        : _neutralColor;
     final IconData icon = hasAegypti
         ? Icons.warning_rounded
         : hasAlbopictus
         ? Icons.info_rounded
-        : Icons.check_circle_rounded;
+        : _isUncertain
+        ? Icons.help_outline_rounded
+        : Icons.info_outline_rounded;
 
     // If detections list is empty but a mosquito was identified via mosquitoType
     // (e.g. Culex passed as a string), treat it as 1 detected mosquito.
     final mt = widget.mosquitoType.toLowerCase();
     final hasNamedMosquito =
         mt.isNotEmpty && mt != 'unknown' && mt != 'no mosquito' && mt != 'none';
-    final count =
-        widget.savedDetectionCount ??
-        (detections.isNotEmpty
-            ? detections.length
-            : (hasNamedMosquito ? 1 : 0));
+    final count = _isUncertain
+        ? 0
+        : (widget.savedDetectionCount ??
+              (detections.isNotEmpty
+                  ? detections.length
+                  : (hasNamedMosquito ? 1 : 0)));
     final countLabel = count == 1
         ? loc.mosquitoDetected
         : loc.mosquitoesDetected(count);
@@ -567,6 +708,8 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
         ? loc.highRiskBanner
         : hasAlbopictus
         ? loc.moderateRiskBanner
+        : _isUncertain
+        ? _uncertainBannerText(loc)
         : count > 0
         ? loc.notADengueVector
         : loc.noMosquitoDetected;
@@ -633,10 +776,10 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     final loc = AppLocalizations.of(context)!;
     final risk = detection.riskLevel; // 'high', 'moderate', or 'none'
     final Color color = risk == 'high'
-        ? const Color(0xFFC62828)
+        ? _highRiskColor
         : risk == 'moderate'
-        ? const Color(0xFFF57F17)
-        : const Color(0xFF2E7D32);
+        ? _moderateRiskColor
+        : _neutralColor;
     final String riskBadge = risk == 'high'
         ? loc.highRisk
         : risk == 'moderate'
@@ -759,6 +902,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
   String _buildRecommendationText(AppLocalizations loc) {
     final detections = _overlayDetections;
     if (detections.isEmpty) {
+      if (_isUncertain) {
+        return _uncertainDescText(loc);
+      }
       return loc.recommendationNoMosquito;
     }
     final vectors = detections.where((d) => d.isDengueVector).toList();
@@ -769,9 +915,18 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
           : loc.recommendationDengueMultiple(names);
     }
     final names = detections.map((d) => d.displayName).toSet().join(', ');
-    return detections.length == 1
+    final base = detections.length == 1
         ? loc.recommendationNonVectorSingle(names)
         : loc.recommendationNonVectorMultiple(names);
+    final labelsLower = detections.map((d) => d.label.toLowerCase()).toSet();
+    final buffer = StringBuffer(base);
+    if (labelsLower.contains('anopheles')) {
+      buffer.write('\n\n${loc.otherVectorNoteAnopheles}');
+    }
+    if (labelsLower.contains('culex')) {
+      buffer.write('\n\n${loc.otherVectorNoteCulex}');
+    }
+    return buffer.toString();
   }
 
   @override
@@ -779,13 +934,27 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
     final loc = AppLocalizations.of(context)!;
     final detections = _overlayDetections;
     final isPositive =
-        widget.result.toLowerCase() == 'positive' || _hasAnyDengueVector;
+        !_isUncertain &&
+        (widget.result.toLowerCase() == 'positive' || _hasAnyDengueVector);
     final savedScanCount = ref.watch(historyProvider).length;
     final resultColor = isPositive
-        ? const Color(0xFFC62828)
-        : const Color(0xFF2E7D32);
+        ? (detections.any((d) => d.riskLevel == 'high')
+              ? _highRiskColor
+              : _moderateRiskColor)
+        : _isUncertain
+        ? _uncertainColor
+        : _neutralColor;
+    final resultBgColor = isPositive
+        ? (detections.any((d) => d.riskLevel == 'high')
+              ? Colors.red.shade50
+              : Colors.amber.shade50)
+        : _isUncertain
+        ? Colors.amber.shade50
+        : Colors.blueGrey.shade50;
     final resultMessage = isPositive
         ? loc.dengueVectorLabel
+        : _isUncertain
+        ? loc.uncertainStatus
         : loc.notADengueVector;
 
     return SafeArea(
@@ -832,7 +1001,8 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
 
                     // ── Detection Details (all identified mosquitoes) ────────
                     if (detections.isNotEmpty ||
-                        (widget.savedDetectionCount ?? 0) > 0) ...[
+                        (!_isUncertain &&
+                            (widget.savedDetectionCount ?? 0) > 0)) ...[
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -884,9 +1054,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
 
                     // ── Recommendation Card ───────────────────────────────
                     Card(
-                      color: isPositive
-                          ? Colors.red.shade50
-                          : Colors.green.shade50,
+                      color: resultBgColor,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -924,7 +1092,40 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 30),
+                    const SizedBox(height: 12),
+
+                    // ── Persistent inline AI & medical disclaimer ─────────
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: Colors.grey.shade700,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              loc.resultInlineDisclaimer,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.4,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
 
                     // ── Action Buttons ────────────────────────────────────
                     SizedBox(
@@ -943,8 +1144,39 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                     ),
                     const SizedBox(height: 12),
                     if (!widget.isFromHistory) ...[
-                      // ── Share Result (Firestore upload) — dengue vectors only ──
-                      if (_hasAnyDengueVector) ...[
+                      // ── Retry action for uncertain scans (source-aware) ──
+                      if (_isUncertain && widget.canRetry) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () => Navigator.pop(context, true),
+                            icon: Icon(
+                              _isGallery
+                                  ? Icons.photo_library_outlined
+                                  : Icons.camera_alt_outlined,
+                              size: 20,
+                            ),
+                            label: Text(
+                              _isGallery
+                                  ? loc.chooseAnotherPhoto
+                                  : loc.retakePhoto,
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              backgroundColor: _uncertainColor,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      // ── Share Result (live camera dengue vectors only) ──
+                      if (_hasAnyDengueVector &&
+                          widget.allowSharing &&
+                          !_isGallery) ...[
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
@@ -981,6 +1213,43 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else if (_hasAnyDengueVector &&
+                          (!widget.allowSharing || _isGallery)) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.blueGrey.shade50,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Colors.blueGrey.shade200,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.photo_library_outlined,
+                                size: 18,
+                                color: Colors.blueGrey.shade700,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  loc.galleryShareDisabledNote,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.blueGrey.shade800,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1197,8 +1466,12 @@ class DetectionOverlayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     for (int i = 0; i < detections.length; i++) {
       final detection = detections[i];
-      // Each detection box gets a slightly different hue: dengue = red, others = green
-      final boxColor = detection.isDengueVector ? Colors.red : Colors.green;
+      // Match risk banner colors: aegypti = red, albopictus = amber, others = slate.
+      final boxColor = detection.riskLevel == 'high'
+          ? Colors.red
+          : detection.riskLevel == 'moderate'
+          ? const Color(0xFFF57F17)
+          : const Color(0xFF455A64);
 
       final stroke = Paint()
         ..color = boxColor
@@ -1225,8 +1498,12 @@ class DetectionOverlayPainter extends CustomPainter {
       textPainter.layout();
 
       final labelTop = math.max(0.0, scaledBox.top - textPainter.height - 4);
-      final labelBgRect = Rect.fromLTWH(
+      final labelLeft = math.min(
         scaledBox.left,
+        math.max(0.0, size.width - textPainter.width - 8),
+      );
+      final labelBgRect = Rect.fromLTWH(
+        labelLeft,
         labelTop,
         textPainter.width + 8,
         textPainter.height + 4,
@@ -1239,7 +1516,7 @@ class DetectionOverlayPainter extends CustomPainter {
           ..style = PaintingStyle.fill,
       );
 
-      textPainter.paint(canvas, Offset(scaledBox.left + 4, labelTop + 2));
+      textPainter.paint(canvas, Offset(labelLeft + 4, labelTop + 2));
     }
   }
 

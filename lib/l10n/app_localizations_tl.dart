@@ -205,7 +205,7 @@ class AppLocalizationsTl extends AppLocalizations {
 
   @override
   String bitenDesc(String mosquito) {
-    return 'Ang $mosquito ay kilalang tagadala ng dengue. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas.';
+    return 'Ang $mosquito ay uri ng lamok na maaaring magpasa ng dengue kung ito ay may impeksyon. Uri lamang ng lamok ang tinutukoy ng app na ito at hindi nito masusuri ang virus. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas.';
   }
 
   @override
@@ -545,7 +545,7 @@ class AppLocalizationsTl extends AppLocalizations {
   String get moderateRisk => 'KATAMTAMANG PANGANIB';
 
   @override
-  String get notAVector => 'HINDI TAGADALA';
+  String get notAVector => 'HINDI TAGADALA NG DENGUE';
 
   @override
   String get dengueVectorHighRisk => 'Tagadala ng Dengue — Mataas na Panganib';
@@ -809,12 +809,12 @@ class AppLocalizationsTl extends AppLocalizations {
 
   @override
   String recommendationDengueSingle(String name) {
-    return 'Ang $name ay kilalang tagadala ng dengue. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas para malaman ang antas ng panganib.';
+    return 'Ang $name ay uri ng lamok na maaaring magpasa ng dengue, Chikungunya, o Zika kung ito ay may impeksyon. Uri lamang ng lamok ang tinutukoy ng app na ito at hindi nito makukumpirma kung may virus ang partikular na lamok na ito. Kung nakagat ka, suriin ang iyong mga sintomas at magpatingin sa doktor kung masama ang pakiramdam.';
   }
 
   @override
   String recommendationDengueMultiple(String names) {
-    return 'Ang $names ay mga kilalang tagadala ng dengue. Kung nakagat ka, inirerekomenda naming suriin ang iyong mga sintomas para malaman ang antas ng panganib.';
+    return 'Ang $names ay mga uri ng lamok na maaaring magpasa ng dengue, Chikungunya, o Zika kung may impeksyon. Uri lamang ng lamok ang tinutukoy ng app na ito at hindi nito makukumpirma kung may virus ang mga lamok na ito. Kung nakagat ka, suriin ang iyong mga sintomas at magpatingin sa doktor kung masama ang pakiramdam.';
   }
 
   @override
@@ -905,4 +905,90 @@ class AppLocalizationsTl extends AppLocalizations {
   String reportedVectorBiteBonusNote(int bonus) {
     return 'Naiulat na kagat ng tagadala ng dengue: +$bonus puntos ang idinagdag sa puntuasyon.';
   }
+
+  @override
+  String get uncertainDetectionBanner => 'Hindi Tiyak — Kunan Muli ng Larawan';
+
+  @override
+  String uncertainDetectionDesc(String percent) {
+    return 'May posibleng lamok na natukoy nang may mababang kumpiyansa ($percent%). Huwag ipagpalagay na ligtas ito. Kunan muli ng mas malapit, mas malinaw, at maliwanag na larawan, at magpatingin sa doktor kung masama ang pakiramdam.';
+  }
+
+  @override
+  String get otherVectorNoteAnopheles =>
+      'Paalala: Bagama\'t hindi tagadala ng dengue ang Anopheles, ito ang pangunahing tagadala ng malaria.';
+
+  @override
+  String get otherVectorNoteCulex =>
+      'Paalala: Bagama\'t hindi tagadala ng dengue ang Culex, maaari itong magpasa ng ibang sakit tulad ng Japanese encephalitis at lymphatic filariasis.';
+
+  @override
+  String get resultInlineDisclaimer =>
+      'Para lamang sa kamalayan ang pagtukoy ng AI, maaaring hindi laging tumpak, at uri lamang ng lamok ang tinutukoy nito—hindi kung may virus ang lamok. Hindi ito medikal na diagnosis.';
+
+  @override
+  String get galleryShareDisabledNote =>
+      'Mga live na kuha mula sa camera lamang ang maaaring ibahagi sa mapa ng komunidad upang maging tumpak ang oras at lokasyon ng ulat.';
+
+  @override
+  String get dismiss => 'Isara';
+
+  @override
+  String get openSettings => 'Buksan ang Settings';
+
+  @override
+  String get locationPermissionDenied =>
+      'Kailangan ng pahintulot sa lokasyon upang maibahagi ang ulat sa mapa.';
+
+  @override
+  String get locationPermissionDeniedForever =>
+      'Permanenteng tinanggihan ang pahintulot sa lokasyon. I-enable ito sa App Settings upang makapagbahagi ng ulat.';
+
+  @override
+  String get locationServiceDisabled =>
+      'Naka-off ang serbisyo ng lokasyon (GPS). I-on ang GPS upang makapagbahagi ng ulat.';
+
+  @override
+  String get mapLoadSightingsError =>
+      'Hindi ma-load ang mga ulat sa komunidad. Pakisuri ang iyong koneksyon.';
+
+  @override
+  String get uncertainDetectionBannerGallery =>
+      'Hindi Tiyak — Pumili ng Mas Malinaw na Larawan';
+
+  @override
+  String uncertainDetectionDescGallery(String percent) {
+    return 'May posibleng lamok na natukoy nang may mababang kumpiyansa ($percent%). Huwag ipagpalagay na ligtas ito. Mangyaring pumili ng mas malapit, mas malinaw, at maliwanag na larawan, at magpatingin sa doktor kung masama ang pakiramdam.';
+  }
+
+  @override
+  String get uncertainBadge => 'HINDI TIYAK';
+
+  @override
+  String get uncertainStatus => 'Hindi Tiyak';
+
+  @override
+  String uncertainHistorySubtitleCamera(String percent) {
+    return 'Mababang kumpiyansa ($percent%) • Kunan muli';
+  }
+
+  @override
+  String uncertainHistorySubtitleGallery(String percent) {
+    return 'Mababang kumpiyansa ($percent%) • Pumili ng mas malinaw';
+  }
+
+  @override
+  String get retakePhoto => 'Kunan Muli ang Larawan';
+
+  @override
+  String get chooseAnotherPhoto => 'Pumili ng Ibang Larawan';
+
+  @override
+  String get galleryImage => 'Larawan mula sa Gallery';
+
+  @override
+  String get sourceCamera => 'Camera';
+
+  @override
+  String get sourceGallery => 'Gallery';
 }

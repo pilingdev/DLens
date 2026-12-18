@@ -2,9 +2,11 @@ import 'dart:io';
 import 'package:DengueLens/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../models/scan_record.dart';
 import '../services/scan_service.dart';
 import '../services/tutorial_service.dart';
 import '../services/upload_queue_service.dart';
+import '../utils/constants.dart';
 import 'dengue_lens_history.dart';
 import 'educational_library_screen.dart';
 import 'symptom_questionnaire_screen.dart';
@@ -129,10 +131,16 @@ class _DengueLensHomeState extends State<DengueLensHome> {
     }
     try {
       final ImagePicker picker = ImagePicker();
-      final XFile? photo = await picker.pickImage(source: ImageSource.gallery);
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: AppConstants.maxPickedImageDimension,
+        maxHeight: AppConstants.maxPickedImageDimension,
+        imageQuality: AppConstants.pickedImageQuality,
+      );
 
       if (photo != null) {
         final file = File(photo.path);
+        bool shouldRetry = false;
         setState(() {
           _isProcessing = true;
           _processingImagePath = file.path;
@@ -140,12 +148,16 @@ class _DengueLensHomeState extends State<DengueLensHome> {
         try {
           final outcome = await runScan(file);
           if (mounted) {
-            await openScanResult(
-              context,
-              imageFile: file,
-              outcome: outcome,
-              sampleType: loc.mosquitoImage,
-            );
+            shouldRetry =
+                (await openScanResult(
+                  context,
+                  imageFile: file,
+                  outcome: outcome,
+                  sampleType: loc.galleryImage,
+                  source: ScanSource.gallery,
+                  allowSharing: false,
+                )) ==
+                true;
           }
         } catch (e) {
           if (mounted) {
@@ -156,6 +168,9 @@ class _DengueLensHomeState extends State<DengueLensHome> {
           }
         } finally {
           if (mounted) setState(() => _isProcessing = false);
+        }
+        if (shouldRetry && mounted) {
+          await _pickImageFromGallery();
         }
       }
     } catch (e) {
@@ -186,10 +201,16 @@ class _DengueLensHomeState extends State<DengueLensHome> {
 
     try {
       final ImagePicker picker = ImagePicker();
-      final XFile? photo = await picker.pickImage(source: ImageSource.camera);
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: AppConstants.maxPickedImageDimension,
+        maxHeight: AppConstants.maxPickedImageDimension,
+        imageQuality: AppConstants.pickedImageQuality,
+      );
 
       if (photo != null) {
         final file = File(photo.path);
+        bool shouldRetry = false;
         setState(() {
           _isProcessing = true;
           _processingImagePath = file.path;
@@ -197,12 +218,16 @@ class _DengueLensHomeState extends State<DengueLensHome> {
         try {
           final outcome = await runScan(file);
           if (mounted) {
-            await openScanResult(
-              context,
-              imageFile: file,
-              outcome: outcome,
-              sampleType: loc.mosquitoImage,
-            );
+            shouldRetry =
+                (await openScanResult(
+                  context,
+                  imageFile: file,
+                  outcome: outcome,
+                  sampleType: loc.mosquitoImage,
+                  source: ScanSource.camera,
+                  allowSharing: true,
+                )) ==
+                true;
           }
         } catch (e) {
           if (mounted) {
@@ -213,6 +238,9 @@ class _DengueLensHomeState extends State<DengueLensHome> {
           }
         } finally {
           if (mounted) setState(() => _isProcessing = false);
+        }
+        if (shouldRetry && mounted) {
+          await _captureImageFromCamera();
         }
       }
     } catch (e) {
@@ -346,6 +374,27 @@ class _DengueLensHomeState extends State<DengueLensHome> {
                                   ),
                                 ),
                               ),
+                              TextButton(
+                                onPressed: () =>
+                                    UploadQueueService().clearDeadLetters(),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  foregroundColor: Colors.orange.shade900,
+                                ),
+                                child: Text(
+                                  loc.dismiss,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -466,7 +515,7 @@ class _DengueLensHomeState extends State<DengueLensHome> {
               else
                 const SizedBox.shrink(),
               if (_builtTabs.contains(2))
-                const PointMapScreen()
+                PointMapScreen(isActive: _currentIndex == 2)
               else
                 const SizedBox.shrink(),
               if (_builtTabs.contains(3))

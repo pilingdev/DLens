@@ -3,7 +3,6 @@ import 'package:DengueLens/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../models/sighting_model.dart';
 import '../services/location_service.dart';
@@ -13,25 +12,33 @@ import '../utils/constants.dart';
 import 'package:geolocator/geolocator.dart';
 
 class PointMapScreen extends StatefulWidget {
-  const PointMapScreen({super.key});
+  /// Whether this tab is currently visible in the root [IndexedStack].
+  /// Live GPS, Firestore listeners, and the TTL timer pause when inactive.
+  final bool isActive;
+
+  const PointMapScreen({super.key, this.isActive = true});
 
   @override
   State<PointMapScreen> createState() => _PointMapScreenState();
 }
 
 class _PointMapScreenState extends State<PointMapScreen>
-    with TickerProviderStateMixin {
+    with WidgetsBindingObserver {
   final MapController _mapController = MapController();
 
   bool _isOffline = false;
   bool _isLocating = true;
   bool _isManuallyPinned = false;
   bool _isApproximateAccuracy = false;
+  bool _isAppResumed = true;
+  bool _hasInitialized = false;
   LatLng? _userLocation;
   StreamSubscription? _sightingsSub;
   StreamSubscription<Position>? _positionSub;
   Timer? _ttlTimer;
   List<Sighting> _allSightings = [];
+
+  bool get _shouldRunLive => mounted && widget.isActive && _isAppResumed;
 
   /// Fixed community sighting radius, kept in sync with the shared app policy.
   static const double _communityRadiusM = AppConstants.communityRadiusMeters;
@@ -43,7 +50,33 @@ class _PointMapScreenState extends State<PointMapScreen>
   @override
   void initState() {
     super.initState();
-    _initMapData();
+    WidgetsBinding.instance.addObserver(this);
+    if (_shouldRunLive) {
+      _hasInitialized = true;
+      _initMapData();
+      _startTtlTimer();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PointMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      _syncLiveSubscriptions();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed != _isAppResumed) {
+      _isAppResumed = resumed;
+      _syncLiveSubscriptions();
+    }
+  }
+
+  void _startTtlTimer() {
+    _ttlTimer?.cancel();
     // Firestore only emits when documents change. Tick locally so sightings
     // that cross the 12-hour cutoff disappear while the map stays open.
     _ttlTimer = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -59,11 +92,41 @@ class _PointMapScreenState extends State<PointMapScreen>
     });
   }
 
+  void _pauseLiveSubscriptions() {
+    _positionSub?.cancel();
+    _positionSub = null;
+    _sightingsSub?.cancel();
+    _sightingsSub = null;
+    _ttlTimer?.cancel();
+    _ttlTimer = null;
+  }
+
+  void _syncLiveSubscriptions() {
+    if (!_shouldRunLive) {
+      _pauseLiveSubscriptions();
+      return;
+    }
+    if (!_hasInitialized) {
+      _hasInitialized = true;
+      _initMapData();
+      _startTtlTimer();
+      return;
+    }
+    _startTtlTimer();
+    if (!_isOffline) {
+      if (_userLocation != null && _sightingsSub == null) {
+        _listenToSightings();
+      }
+      if (_positionSub == null) {
+        _startLocationStream();
+      }
+    }
+  }
+
   @override
   void dispose() {
-    _positionSub?.cancel();
-    _sightingsSub?.cancel();
-    _ttlTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _pauseLiveSubscriptions();
     super.dispose();
   }
 
@@ -116,12 +179,14 @@ class _PointMapScreenState extends State<PointMapScreen>
 
     // 4. Fetch fresh GPS Location
     await _fetchUserLocation();
+    if (!_shouldRunLive) return;
 
     // 5. Start live location stream to refine GPS lock as satellites connect
     _startLocationStream();
   }
 
   void _startLocationStream() {
+    if (!_shouldRunLive) return;
     _positionSub?.cancel();
     _positionSub = LocationService().getPositionStream().listen(
       (Position position) {
@@ -187,7 +252,7 @@ class _PointMapScreenState extends State<PointMapScreen>
   }
 
   void _listenToSightings() {
-    if (_userLocation == null) return;
+    if (_userLocation == null || !_shouldRunLive) return;
 
     _sightingsSub?.cancel();
     setState(() => _streamErrorMessage = null);
@@ -211,8 +276,9 @@ class _PointMapScreenState extends State<PointMapScreen>
           onError: (Object err) {
             if (mounted) {
               setState(() {
-                _streamErrorMessage =
-                    'Could not load community sightings. Please check connection.';
+                _streamErrorMessage = AppLocalizations.of(
+                  context,
+                )!.mapLoadSightingsError;
               });
             }
           },
@@ -292,7 +358,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                                   sighting.species == Species.aegypti
                                       ? 'Aedes aegypti'
                                       : 'Aedes albopictus',
-                                  style: GoogleFonts.inter(
+                                  style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
                                     color: Colors.black87,
@@ -317,7 +383,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                                     ),
                                     child: Text(
                                       AppLocalizations.of(context)!.mapMyScan,
-                                      style: GoogleFonts.inter(
+                                      style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.bold,
                                         color: const Color(0xFF2ECC71),
@@ -340,7 +406,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                                     sighting.distance.toStringAsFixed(0),
                                     sighting.bearing,
                                   ),
-                                  style: GoogleFonts.inter(
+                                  style: TextStyle(
                                     color: Colors.black54,
                                     fontSize: 14,
                                   ),
@@ -361,7 +427,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                                     sighting.timestamp,
                                     loc,
                                   ),
-                                  style: GoogleFonts.inter(
+                                  style: TextStyle(
                                     color: Colors.black54,
                                     fontSize: 14,
                                   ),
@@ -448,7 +514,9 @@ class _PointMapScreenState extends State<PointMapScreen>
               },
             ),
             children: [
-              // OpenStreetMap Basemap (no watermark, no API key required)
+              // OpenStreetMap Basemap (thesis demo only).
+              // TODO(release): Switch to a hosted tile provider (e.g. MapTiler
+              // or Stadia Maps) with caching before public Play Store launch.
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.denguelens.app',
@@ -559,7 +627,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                         AppLocalizations.of(
                           context,
                         )!.mapActiveRecent(activeClusters, recentSightings),
-                        style: GoogleFonts.inter(
+                        style: TextStyle(
                           color: const Color(0xFF2ECC71),
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
@@ -598,7 +666,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                             const SizedBox(width: 6),
                             Text(
                               AppLocalizations.of(context)!.pinnedManually,
-                              style: GoogleFonts.inter(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.black87,
@@ -612,7 +680,7 @@ class _PointMapScreenState extends State<PointMapScreen>
                               },
                               child: Text(
                                 AppLocalizations.of(context)!.resetToGps,
-                                style: GoogleFonts.inter(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                   color: const Color(0xFF3498DB),
@@ -790,7 +858,7 @@ class _PointMapScreenState extends State<PointMapScreen>
       children: [
         Text(
           label,
-          style: GoogleFonts.inter(
+          style: TextStyle(
             color: Colors.black87,
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -811,7 +879,7 @@ class _PointMapScreenState extends State<PointMapScreen>
             const SizedBox(width: 4),
             Text(
               AppLocalizations.of(context)!.mapActiveLast12h,
-              style: GoogleFonts.inter(color: Colors.grey[700], fontSize: 11),
+              style: TextStyle(color: Colors.grey[700], fontSize: 11),
             ),
           ],
         ),
@@ -832,7 +900,7 @@ class _PointMapScreenState extends State<PointMapScreen>
               const SizedBox(height: 24),
               Text(
                 AppLocalizations.of(context)!.noInternetConnection,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   color: Colors.black87,
@@ -842,7 +910,7 @@ class _PointMapScreenState extends State<PointMapScreen>
               Text(
                 AppLocalizations.of(context)!.mapOfflineDesc,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontSize: 15,
                   color: Colors.black54,
                   height: 1.5,

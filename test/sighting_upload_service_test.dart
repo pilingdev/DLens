@@ -5,6 +5,7 @@ import 'package:DengueLens/services/upload_queue_service.dart';
 import 'package:DengueLens/utils/constants.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:latlong2/latlong.dart';
 
 void main() {
   late Directory hiveDirectory;
@@ -165,6 +166,69 @@ void main() {
       expect(queueBox.isEmpty, isTrue);
     },
   );
+
+  test('fuzzCoordinates snaps to ~50 m grid and stays within valid bounds', () {
+    const rawLat = 14.5995123;
+    const rawLng = 120.9842678;
+    final fuzzed = UploadQueueService.fuzzCoordinates(rawLat, rawLng);
+
+    final shiftMeters = const Distance().as(
+      LengthUnit.Meter,
+      const LatLng(rawLat, rawLng),
+      LatLng(fuzzed.lat, fuzzed.lng),
+    );
+    // Half-diagonal of a 50 m square is ~35.4 m.
+    expect(shiftMeters, lessThanOrEqualTo(36.0));
+    expect(fuzzed.lat != rawLat || fuzzed.lng != rawLng, isTrue);
+
+    final pole = UploadQueueService.fuzzCoordinates(95.0, -185.0);
+    expect(pole.lat, 90.0);
+    expect(pole.lng, -180.0);
+  });
+
+  test('enqueue stores fuzzed coordinates instead of exact input', () async {
+    final service = UploadQueueService.forTesting(
+      queueBox: queueBox,
+      deadLetterBox: deadLetterBox,
+      rateLimitBox: rateLimitBox,
+      hasInternetAccess: () async => false,
+    );
+
+    const rawLat = 14.5995123;
+    const rawLng = 120.9842678;
+    await service.enqueue(
+      species: 'albopictus',
+      lat: rawLat,
+      lng: rawLng,
+      confidence: 0.85,
+      timestamp: DateTime.now(),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final stored = queueBox.values.single as Map;
+    final expected = UploadQueueService.fuzzCoordinates(rawLat, rawLng);
+    expect(stored['lat'], expected.lat);
+    expect(stored['lng'], expected.lng);
+    expect(stored['isFuzzed'], isTrue);
+  });
+
+  test('clearDeadLetters empties dead-letter box and notifies listeners', () async {
+    await deadLetterBox.put('dead-1', {'species': 'aegypti'});
+    final service = UploadQueueService.forTesting(
+      queueBox: queueBox,
+      deadLetterBox: deadLetterBox,
+      rateLimitBox: rateLimitBox,
+      hasInternetAccess: () async => false,
+    );
+    expect(service.deadLetterCount, 1);
+    expect(service.deadLetterCountListenable.value, 1);
+
+    await service.clearDeadLetters();
+
+    expect(deadLetterBox.isEmpty, isTrue);
+    expect(service.deadLetterCount, 0);
+    expect(service.deadLetterCountListenable.value, 0);
+  });
 }
 
 Future<EnqueueResult> _upload(SightingUploadService service) {

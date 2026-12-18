@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,7 @@ class UploadQueueService {
        _deadLetterBox = deadLetterBox,
        _rateLimitBox = rateLimitBox,
        _hasInternetAccess = hasInternetAccess {
+    _initialized = true;
     _deadLetterCount.value = _deadLetterBox.length;
   }
 
@@ -52,6 +54,7 @@ class UploadQueueService {
   Timer? _drainTimer;
   StreamSubscription? _connectivitySubscription;
   bool _isDraining = false;
+  bool _initialized = false;
   final Future<bool> Function() _hasInternetAccess;
 
   final ValueNotifier<int> _deadLetterCount = ValueNotifier<int>(0);
@@ -60,6 +63,7 @@ class UploadQueueService {
     _queueBox = await Hive.openBox(_boxName);
     _deadLetterBox = await Hive.openBox(_deadLetterBoxName);
     _rateLimitBox = await Hive.openBox(_rateLimitBoxName);
+    _initialized = true;
     _deadLetterCount.value = _deadLetterBox.length;
 
     // Start background drain timer (every 30 seconds)
@@ -83,6 +87,37 @@ class UploadQueueService {
   void dispose() {
     _drainTimer?.cancel();
     _connectivitySubscription?.cancel();
+  }
+
+  /// Snaps coordinates onto a grid of roughly [gridMeters] (default ~50 m) so
+  /// exact residential coordinates are never stored in the queue or uploaded
+  /// publicly, while keeping sightings well inside the 100 m community ring.
+  @visibleForTesting
+  static ({double lat, double lng}) fuzzCoordinates(
+    double lat,
+    double lng, {
+    double gridMeters = AppConstants.sightingFuzzGridMeters,
+  }) {
+    final double safeLat = lat.clamp(-90.0, 90.0);
+    final double safeLng = lng.clamp(-180.0, 180.0);
+    if (gridMeters <= 0) return (lat: safeLat, lng: safeLng);
+
+    const double metersPerDegreeLat = 111320.0;
+    final double latStep = gridMeters / metersPerDegreeLat;
+    final double snappedLat = ((safeLat / latStep).round() * latStep).clamp(
+      -90.0,
+      90.0,
+    );
+    final double cosLat = math
+        .cos(snappedLat * math.pi / 180.0)
+        .abs()
+        .clamp(0.01, 1.0);
+    final double lngStep = gridMeters / (metersPerDegreeLat * cosLat);
+    final double snappedLng = ((safeLng / lngStep).round() * lngStep).clamp(
+      -180.0,
+      180.0,
+    );
+    return (lat: snappedLat, lng: snappedLng);
   }
 
   /// Generates a deduplication key based on sighting data.
@@ -114,10 +149,11 @@ class UploadQueueService {
     required double confidence,
     required DateTime timestamp,
   }) async {
+    final fuzzed = fuzzCoordinates(lat, lng);
     final key = _generateKey(
       species: species,
-      lat: lat,
-      lng: lng,
+      lat: fuzzed.lat,
+      lng: fuzzed.lng,
       timestamp: timestamp,
     );
 
@@ -138,8 +174,9 @@ class UploadQueueService {
 
     final item = {
       'species': species,
-      'lat': lat,
-      'lng': lng,
+      'lat': fuzzed.lat,
+      'lng': fuzzed.lng,
+      'isFuzzed': true,
       'confidence': confidence,
       'timestamp': timestamp.toIso8601String(),
       'retryCount': 0,
@@ -318,10 +355,17 @@ class UploadQueueService {
   }
 
   Map<String, dynamic> _buildPayload(Map<String, dynamic> item, String userId) {
+    double lat = (item['lat'] as num).toDouble();
+    double lng = (item['lng'] as num).toDouble();
+    if (item['isFuzzed'] != true) {
+      final fuzzed = fuzzCoordinates(lat, lng);
+      lat = fuzzed.lat;
+      lng = fuzzed.lng;
+    }
     return {
       'species': item['species'],
-      'lat': item['lat'],
-      'lng': item['lng'],
+      'lat': lat,
+      'lng': lng,
       'confidence': item['confidence'],
       'timestamp': Timestamp.fromDate(
         DateTime.parse(item['timestamp'] as String),
@@ -430,6 +474,14 @@ class UploadQueueService {
   /// Number of sightings that permanently failed to upload and are sitting
   /// in the dead letter queue. Check this to surface a warning to the user.
   int get deadLetterCount => _deadLetterBox.length;
+
+  /// Clears all quarantined sightings from the dead-letter queue and resets
+  /// [deadLetterCountListenable] to `0`.
+  Future<void> clearDeadLetters() async {
+    if (!_initialized) return;
+    await _deadLetterBox.clear();
+    _deadLetterCount.value = 0;
+  }
 
   /// Listenable so the UI can show a warning as soon as an item is quarantined.
   ValueListenable<int> get deadLetterCountListenable => _deadLetterCount;

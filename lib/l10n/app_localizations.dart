@@ -449,7 +449,7 @@ abstract class AppLocalizations {
   /// No description provided for @bitenDesc.
   ///
   /// In en, this message translates to:
-  /// **'{mosquito} is a known dengue vector. If you were bitten, we recommend checking your symptoms.'**
+  /// **'{mosquito} is a mosquito species capable of transmitting dengue if infected. This app identifies species only and cannot detect the virus. If you were bitten, we recommend checking your symptoms.'**
   String bitenDesc(String mosquito);
 
   /// No description provided for @yesCheckSymptoms.
@@ -1055,7 +1055,7 @@ abstract class AppLocalizations {
   /// No description provided for @notAVector.
   ///
   /// In en, this message translates to:
-  /// **'NOT A VECTOR'**
+  /// **'NON-DENGUE SPECIES'**
   String get notAVector;
 
   /// No description provided for @dengueVectorHighRisk.
@@ -1487,13 +1487,13 @@ abstract class AppLocalizations {
   /// No description provided for @recommendationDengueSingle.
   ///
   /// In en, this message translates to:
-  /// **'{name} is a known dengue carrier. If you were bitten, please check your symptoms to assess your risk level.'**
+  /// **'{name} is a species capable of transmitting dengue, Chikungunya, or Zika if infected. This app identifies species only and cannot confirm whether this specific mosquito carries a virus. If you were bitten, please check your symptoms and seek medical care if you feel unwell.'**
   String recommendationDengueSingle(String name);
 
   /// No description provided for @recommendationDengueMultiple.
   ///
   /// In en, this message translates to:
-  /// **'{names} are known dengue carriers. If you were bitten, please check your symptoms to assess your risk level.'**
+  /// **'{names} are species capable of transmitting dengue, Chikungunya, or Zika if infected. This app identifies species only and cannot confirm whether these mosquitoes carry a virus. If you were bitten, please check your symptoms and seek medical care if you feel unwell.'**
   String recommendationDengueMultiple(String names);
 
   /// No description provided for @recommendationNonVectorSingle.
@@ -1633,6 +1633,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dengue vector bite reported: +{bonus} pts added to score.'**
   String reportedVectorBiteBonusNote(int bonus);
+
+  /// No description provided for @uncertainDetectionBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain — Please Retake Photo'**
+  String get uncertainDetectionBanner;
+
+  /// No description provided for @uncertainDetectionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'A possible mosquito was detected with low confidence ({percent}%). Do not assume it is safe. Please retake a closer, clearer, well-lit photo, and seek medical advice if you feel unwell.'**
+  String uncertainDetectionDesc(String percent);
+
+  /// No description provided for @otherVectorNoteAnopheles.
+  ///
+  /// In en, this message translates to:
+  /// **'Note: While Anopheles is not a dengue vector, it is the primary vector of malaria.'**
+  String get otherVectorNoteAnopheles;
+
+  /// No description provided for @otherVectorNoteCulex.
+  ///
+  /// In en, this message translates to:
+  /// **'Note: While Culex is not a dengue vector, it can transmit other diseases such as Japanese encephalitis and lymphatic filariasis.'**
+  String get otherVectorNoteCulex;
+
+  /// No description provided for @resultInlineDisclaimer.
+  ///
+  /// In en, this message translates to:
+  /// **'AI identification is for awareness only, may not be accurate, and identifies species—not whether a mosquito carries a virus. It is not a medical diagnosis.'**
+  String get resultInlineDisclaimer;
+
+  /// No description provided for @galleryShareDisabledNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only live camera scans can be shared to the community map so sightings reflect accurate time and location.'**
+  String get galleryShareDisabledNote;
+
+  /// No description provided for @dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismiss;
+
+  /// No description provided for @openSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get openSettings;
+
+  /// No description provided for @locationPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is required to share a sighting on the map.'**
+  String get locationPermissionDenied;
+
+  /// No description provided for @locationPermissionDeniedForever.
+  ///
+  /// In en, this message translates to:
+  /// **'Location permission is permanently denied. Enable it in App Settings to share a sighting.'**
+  String get locationPermissionDeniedForever;
+
+  /// No description provided for @locationServiceDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Location services (GPS) are turned off. Please enable GPS to share a sighting.'**
+  String get locationServiceDisabled;
+
+  /// No description provided for @mapLoadSightingsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load community sightings. Please check your connection.'**
+  String get mapLoadSightingsError;
+
+  /// No description provided for @uncertainDetectionBannerGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain — Choose a Clearer Photo'**
+  String get uncertainDetectionBannerGallery;
+
+  /// No description provided for @uncertainDetectionDescGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'A possible mosquito was detected with low confidence ({percent}%). Do not assume it is safe. Please choose a closer, clearer, well-lit photo, and seek medical advice if you feel unwell.'**
+  String uncertainDetectionDescGallery(String percent);
+
+  /// No description provided for @uncertainBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'UNCERTAIN'**
+  String get uncertainBadge;
+
+  /// No description provided for @uncertainStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain'**
+  String get uncertainStatus;
+
+  /// No description provided for @uncertainHistorySubtitleCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Low confidence ({percent}%) • Retake photo'**
+  String uncertainHistorySubtitleCamera(String percent);
+
+  /// No description provided for @uncertainHistorySubtitleGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Low confidence ({percent}%) • Choose a clearer photo'**
+  String uncertainHistorySubtitleGallery(String percent);
+
+  /// No description provided for @retakePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake Photo'**
+  String get retakePhoto;
+
+  /// No description provided for @chooseAnotherPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Another Photo'**
+  String get chooseAnotherPhoto;
+
+  /// No description provided for @galleryImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery Image'**
+  String get galleryImage;
+
+  /// No description provided for @sourceCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get sourceCamera;
+
+  /// No description provided for @sourceGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get sourceGallery;
 }
 
 class _AppLocalizationsDelegate

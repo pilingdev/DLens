@@ -5,70 +5,77 @@ import 'package:geolocator/geolocator.dart';
 
 import '../Screens/result_screen.dart';
 import '../models/prediction_result.dart';
-import 'location_service.dart';
+import '../models/scan_record.dart';
 import 'tflite_service.dart';
 
-/// Outcome of a single image analysis: the model prediction plus the GPS
-/// position captured at (or near) the moment of capture.
-class ScanOutcome {
+/// Raw result of a single image analysis.
+class ScanRunResult {
   final PredictionResult prediction;
+
+  /// Optional GPS fix if already acquired (not fetched during [runScan]).
   final Position? capturedPosition;
 
-  const ScanOutcome({required this.prediction, this.capturedPosition});
+  const ScanRunResult({required this.prediction, this.capturedPosition});
 
   /// Best detection box for the overlay, preferring dengue vectors.
-  Rect? get primaryBoundingBox {
-    final detections = prediction.detections;
-    if (detections.isEmpty) return null;
-    final vectors = detections.where((d) => d.isDengueVector).toList();
-    if (vectors.isNotEmpty) {
-      vectors.sort((a, b) => b.confidence.compareTo(a.confidence));
-      return vectors.first.boundingBox;
-    }
-    final sorted = List<Detection>.from(detections)
-      ..sort((a, b) => b.confidence.compareTo(a.confidence));
-    return sorted.first.boundingBox;
-  }
+  Rect? get primaryBoundingBox => prediction.primaryDetection?.boundingBox;
 }
 
 /// Shared scan pipeline used by the Home and History tabs.
 ///
-/// Runs TFLite inference and location lookup concurrently so the user only
-/// waits as long as the slower of the two operations.
-Future<ScanOutcome> runScan(File imageFile) async {
-  final results = await Future.wait([
-    TfliteService().predict(imageFile),
-    LocationService().getCurrentPosition(),
-  ]);
-  return ScanOutcome(
-    prediction: results[0] as PredictionResult,
-    capturedPosition: results[1] as Position?,
-  );
+/// Runs on-device TFLite inference only without requesting GPS so offline and
+/// indoor scans return immediately and do not prompt for location before the
+/// user opts to share a sighting.
+Future<ScanRunResult> runScan(File imageFile) async {
+  final prediction = await TfliteService().predict(imageFile);
+  return ScanRunResult(prediction: prediction);
 }
 
 /// Opens the shared [ResultScreen] for a completed scan.
-Future<void> openScanResult(
+///
+/// Returns `true` if the user chose to retake/pick another photo from an
+/// uncertain result screen.
+Future<bool?> openScanResult(
   BuildContext context, {
   required File imageFile,
-  required ScanOutcome outcome,
+  required ScanRunResult outcome,
   required String sampleType,
+  ScanSource source = ScanSource.camera,
+  bool? allowSharing,
 }) {
   final prediction = outcome.prediction;
-  return Navigator.push(
+  final isGallery = source == ScanSource.gallery;
+  final derivedOutcome = prediction.detections.isNotEmpty
+      ? ScanOutcome.detected
+      : prediction.hasUncertainDetection
+      ? ScanOutcome.uncertain
+      : ScanOutcome.noDetection;
+  final scanDate = isGallery
+      ? (prediction.imageCapturedAt ?? DateTime.now())
+      : DateTime.now();
+
+  return Navigator.push<bool>(
     context,
     MaterialPageRoute(
       builder: (_) => ResultScreen(
         imagePath: imageFile,
-        testDate: DateTime.now(),
+        testDate: scanDate,
         result: prediction.isDengueVector ? 'positive' : 'negative',
-        confidence: prediction.confidence,
+        confidence: prediction.primaryConfidence,
         sampleType: sampleType,
         mosquitoType: prediction.displayName,
         boundingBox: outcome.primaryBoundingBox,
         detections: prediction.detections,
         imageSize: prediction.imageSize,
         savedDetectionCount: prediction.detections.length,
-        capturedPosition: outcome.capturedPosition,
+        scanOutcome: derivedOutcome,
+        source: source,
+        hasUncertainDetection: prediction.hasUncertainDetection,
+        maxUncertainConfidence: prediction.maxUncertainConfidence,
+        uncertainLabel: prediction.maxUncertainLabel,
+        allowSharing: isGallery ? false : (allowSharing ?? true),
+        capturedPosition: isGallery ? null : outcome.capturedPosition,
+        canRetry: true,
       ),
     ),
   );

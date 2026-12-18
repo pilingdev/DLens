@@ -1,6 +1,23 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:flutter/foundation.dart';
+
+/// Granular outcome for [LocationService.getCurrentPositionWithStatus] so UI
+/// callers can guide users to enable GPS vs. grant app permission in settings.
+enum LocationStatus {
+  ok,
+  serviceDisabled,
+  permissionDenied,
+  permissionDeniedForever,
+  unavailable,
+}
+
+class LocationResult {
+  final LocationStatus status;
+  final Position? position;
+
+  const LocationResult(this.status, [this.position]);
+}
 
 class LocationService {
   static final LocationService _instance = LocationService._internal();
@@ -16,26 +33,31 @@ class LocationService {
     }
   }
 
-  /// Checks if location permission is granted and location services are enabled.
-  Future<bool> checkAndRequestPermission() async {
+  /// Checks if location services are enabled and requests permission if needed.
+  Future<LocationStatus> checkPermissionStatus() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
-      return false;
+      return LocationStatus.serviceDisabled;
     }
 
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied) {
-        return false;
+        return LocationStatus.permissionDenied;
       }
     }
 
     if (permission == LocationPermission.deniedForever) {
-      return false;
+      return LocationStatus.permissionDeniedForever;
     }
 
-    return true;
+    return LocationStatus.ok;
+  }
+
+  /// Checks if location permission is granted and location services are enabled.
+  Future<bool> checkAndRequestPermission() async {
+    return (await checkPermissionStatus()) == LocationStatus.ok;
   }
 
   /// Checks whether precise location accuracy is granted (vs approximate/coarse).
@@ -48,19 +70,23 @@ class LocationService {
     }
   }
 
-  /// Requests permission if needed, and fetches the current device position.
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+
+  /// Fetches the current device position along with a specific [LocationStatus]
+  /// when unavailable.
+  ///
   /// Uses a multi-tiered approach:
-  /// 1. Tries Google Play Services Fused Location (Wi-Fi + GPS + Cell, accurate indoors).
-  /// 2. Falls back to Android LocationManager if Play Services fails.
-  /// 3. Falls back to last known cached position if fresh fix times out.
-  Future<Position?> getCurrentPosition() async {
-    final hasPermission = await checkAndRequestPermission();
-    if (!hasPermission) {
-      return null;
+  /// 1. Google Play Services Fused Location (Wi-Fi + GPS + Cell, accurate indoors).
+  /// 2. Android native LocationManager fallback if Play Services fails.
+  /// 3. Last known cached position if fresh fix times out.
+  Future<LocationResult> getCurrentPositionWithStatus() async {
+    final status = await checkPermissionStatus();
+    if (status != LocationStatus.ok) {
+      return LocationResult(status);
     }
 
-    // Attempt 1: Standard high accuracy (Google Play Services Fused Location Provider on Android)
-    // Fused Location uses Wi-Fi BSSID triangulation and sensors, giving accurate indoor positioning.
     try {
       final pos = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
@@ -68,12 +94,11 @@ class LocationService {
           timeLimit: Duration(seconds: 8),
         ),
       );
-      return pos;
+      return LocationResult(LocationStatus.ok, pos);
     } catch (e) {
       debugPrint('Fused location failed/timed out, attempting fallback: $e');
     }
 
-    // Attempt 2: Fallback to Android native LocationManager (if Play Services is unavailable)
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         final pos = await Geolocator.getCurrentPosition(
@@ -83,20 +108,24 @@ class LocationService {
             forceLocationManager: true,
           ),
         );
-        return pos;
+        return LocationResult(LocationStatus.ok, pos);
       } catch (e) {
         debugPrint('LocationManager fallback failed/timed out: $e');
       }
     }
 
-    // Attempt 3: Return last known cached position so user isn't dumped at Manila default
     final cached = await getLastKnownPosition();
     if (cached != null) {
       debugPrint('Using last known cached position as fallback');
-      return cached;
+      return LocationResult(LocationStatus.ok, cached);
     }
 
-    return null;
+    return const LocationResult(LocationStatus.unavailable);
+  }
+
+  /// Convenience wrapper returning only the [Position], or `null` on failure.
+  Future<Position?> getCurrentPosition() async {
+    return (await getCurrentPositionWithStatus()).position;
   }
 
   /// Real-time position stream to refine location as GPS satellites and Wi-Fi locks settle in.

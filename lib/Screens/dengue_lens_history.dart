@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../providers/history_provider.dart';
 import '../services/scan_service.dart';
+import '../utils/constants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/scan_record.dart';
 import 'result_screen.dart';
@@ -37,20 +38,30 @@ class _DengueLensHistoryState extends ConsumerState<DengueLensHistory> {
 
     try {
       final ImagePicker picker = ImagePicker();
-      final XFile? photo = await picker.pickImage(source: ImageSource.camera);
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: AppConstants.maxPickedImageDimension,
+        maxHeight: AppConstants.maxPickedImageDimension,
+        imageQuality: AppConstants.pickedImageQuality,
+      );
       if (photo == null) return;
 
       final file = File(photo.path);
+      bool shouldRetry = false;
       setState(() => _scanning = true);
       try {
         final outcome = await runScan(file);
         if (mounted) {
-          await openScanResult(
-            context,
-            imageFile: file,
-            outcome: outcome,
-            sampleType: loc.mosquitoImage,
-          );
+          shouldRetry =
+              (await openScanResult(
+                context,
+                imageFile: file,
+                outcome: outcome,
+                sampleType: loc.mosquitoImage,
+                source: ScanSource.camera,
+                allowSharing: true,
+              )) ==
+              true;
         }
       } catch (e) {
         if (mounted) {
@@ -61,6 +72,9 @@ class _DengueLensHistoryState extends ConsumerState<DengueLensHistory> {
         }
       } finally {
         if (mounted) setState(() => _scanning = false);
+      }
+      if (shouldRetry && mounted) {
+        await _captureImageFromCamera();
       }
     } catch (e) {
       if (mounted) {
@@ -265,14 +279,32 @@ class _ScanListState extends State<ScanList> {
                 context,
                 MaterialPageRoute(
                   builder: (context) => ResultScreen(
-                    result: record.isPositive ? 'positive' : 'negative',
+                    result: record.outcome == ScanOutcome.uncertain
+                        ? 'uncertain'
+                        : (record.isPositive ? 'positive' : 'negative'),
                     confidence: record.confidence,
-                    sampleType: loc.capturedImage,
+                    sampleType: record.source == ScanSource.gallery
+                        ? loc.galleryImage
+                        : loc.capturedImage,
                     mosquitoType: record.mosquitoType,
                     testDate: record.date,
                     imagePath: record.imageFile,
                     isFromHistory: true,
-                    savedDetectionCount: record.detectionCount,
+                    scanOutcome: record.outcome,
+                    source: record.source,
+                    hasUncertainDetection:
+                        record.outcome == ScanOutcome.uncertain,
+                    maxUncertainConfidence:
+                        record.outcome == ScanOutcome.uncertain
+                        ? record.confidence
+                        : null,
+                    uncertainLabel: record.outcome == ScanOutcome.uncertain
+                        ? record.mosquitoType
+                        : null,
+                    allowSharing: false,
+                    savedDetectionCount: record.outcome == ScanOutcome.uncertain
+                        ? 0
+                        : record.detectionCount,
                     detections: record.detections,
                     imageSize:
                         (record.imageWidth != null &&
@@ -305,29 +337,45 @@ class ScanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final isUncertain = record.outcome == ScanOutcome.uncertain;
+    final isGallery = record.source == ScanSource.gallery;
     final mosquitoLower = record.mosquitoType.toLowerCase();
     final isAegypti = mosquitoLower.contains('aegypti');
     final isAlbopictus = mosquitoLower.contains('albopictus');
-    final isHighRisk = isAegypti; // Aedes aegypti = High Risk
-    final isModerateRisk = isAlbopictus; // Aedes albopictus = Low Risk
-    final badgeBg = isHighRisk
+    final isHighRisk = !isUncertain && isAegypti; // Aedes aegypti = High Risk
+    final isModerateRisk = !isUncertain && isAlbopictus;
+    final badgeBg = isUncertain
+        ? const Color(0xFFFFF8E1) // amber tint matching uncertain result screen
+        : isHighRisk
         ? const Color(0xFFFFE5E5)
         : isModerateRisk
-        ? const Color(0xFFFFF8E1) // amber tint for low risk
-        : const Color(0xFFE8F5E9);
-    final badgeFg = isHighRisk
+        ? const Color(0xFFFFF8E1) // amber tint for moderate risk
+        : const Color(0xFFECEFF1); // neutral slate for non-dengue species
+    final badgeFg = isUncertain
+        ? const Color(0xFFB26A00)
+        : isHighRisk
         ? const Color(0xFFC62828)
         : isModerateRisk
-        ? const Color(0xFFF57F17) // amber/orange for low risk
-        : const Color(0xFF2E7D32);
-    final badgeText = isHighRisk
+        ? const Color(0xFFF57F17) // amber/orange for moderate risk
+        : const Color(0xFF455A64);
+    final badgeText = isUncertain
+        ? loc.uncertainBadge
+        : isHighRisk
         ? loc.highRisk
         : isModerateRisk
         ? loc.moderateRisk
         : loc.notAVector;
-    final resultLabel = record.isPositive
-        ? loc.dengueVectorLabel
-        : loc.notADengueVector;
+    final String resultLabel;
+    if (isUncertain) {
+      final pct = (record.confidence * 100).toStringAsFixed(0);
+      resultLabel = isGallery
+          ? loc.uncertainHistorySubtitleGallery(pct)
+          : loc.uncertainHistorySubtitleCamera(pct);
+    } else {
+      resultLabel = record.isPositive
+          ? loc.dengueVectorLabel
+          : loc.notADengueVector;
+    }
 
     final dateLabel = DateFormat(
       'MMMM d, yyyy • h:mm a',
@@ -414,9 +462,13 @@ class ScanCard extends StatelessWidget {
                           Text(
                             resultLabel,
                             style: TextStyle(
-                              color: isHighRisk
+                              color: isUncertain
+                                  ? const Color(0xFFB26A00)
+                                  : isHighRisk
                                   ? Colors.red[700]
-                                  : const Color(0xFF2E7D32),
+                                  : isModerateRisk
+                                  ? const Color(0xFFF57F17)
+                                  : const Color(0xFF455A64),
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -424,12 +476,25 @@ class ScanCard extends StatelessWidget {
                           const SizedBox(height: 8),
                           Row(
                             children: [
+                              Tooltip(
+                                message: isGallery
+                                    ? loc.sourceGallery
+                                    : loc.sourceCamera,
+                                child: Icon(
+                                  isGallery
+                                      ? Icons.photo_library_outlined
+                                      : Icons.camera_alt_outlined,
+                                  size: 14,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               Icon(
                                 Icons.schedule,
                                 size: 15,
                                 color: Colors.grey[600],
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
                                   dateLabel,
